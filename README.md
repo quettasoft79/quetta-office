@@ -2,7 +2,7 @@
 
 Mac에서 HWP와 HWPX 문서를 열고 편집해 같은 형식으로 저장하는 ONLYOFFICE Desktop Editors 기반의 독립 수정판입니다. [제품 소개](https://quetta-soft.com/office/) · [원본 및 변경 고지](NOTICE.md) · [라이선스](LICENSE)
 
-[Windows x64 커뮤니티판과 macOS 설치 파일](https://quetta-soft.com/office/#install)을 받을 수 있습니다. Windows 커뮤니티판은 미서명 사용자 설치본이며 시스템 인증서나 자동 업데이트 서비스를 설치하지 않습니다. 설치 파일의 SHA-256은 다운로드 페이지에서 확인할 수 있습니다.
+[Windows x64 커뮤니티판과 macOS 설치 파일](https://quetta-soft.com/office/#install)을 받을 수 있습니다. Windows 커뮤니티판은 미서명 사용자 설치본이며 시스템 인증서나 자동 업데이트 서비스를 설치하지 않습니다. 설치 전 [설치 파일의 SHA-256](INSTALLER-SHA256.txt)과 내려받은 파일의 해시를 비교할 수 있습니다. macOS에서는 `shasum -a 256 파일명`, Windows PowerShell에서는 `Get-FileHash -Algorithm SHA256 파일명`을 사용합니다.
 
 기존 Mac 9.6.7은 이전 앱 번들을 기반으로 제작했습니다. 공개 패치와 현재 패키징 도구를 사용해 배포된 설치본 전체를 동일하게 재현할 수 있는지는 아직 검증하지 못했습니다.
 
