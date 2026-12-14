@@ -78,3 +78,7 @@ AI 플러그인 테스트는 앱 번들의 사본을 사용합니다. node mcp-b
 ## 라이선스
 
 원본은 Ascensio System SIA가 개발한 ONLYOFFICE Desktop Editors입니다. 2026년 12월 15일까지 Quetta Soft가 수정한 코드에는 [GNU AGPLv3와 추가 조건](LICENSE)이 적용됩니다. 일부 원본 아이콘, 그림, 문서는 CC BY-SA 4.0 조건을 따릅니다. 재배포 시 원본 고지와 변경 내역을 유지하고 배포하는 바이너리에 대응하는 소스를 함께 제공하세요.
+
+## 오류 제보와 기여
+
+[오류 제보](https://github.com/quettasoft79/quetta-office/issues/new?template=bug.yml) · [포크 및 수정 제안 방법](CONTRIBUTING.md)

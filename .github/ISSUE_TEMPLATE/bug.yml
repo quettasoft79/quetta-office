@@ -1,0 +1,52 @@
+name: 오류 제보
+description: 설치, 문서 열기와 저장, AI 또는 웹하드에서 발생한 문제를 알려주세요.
+title: "[오류] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        이 제보는 공개됩니다. 원본 업무 문서, 개인정보, 계정, 토큰, 서버 주소가 담긴 화면이나 로그를 올리지 마세요.
+        문서에서만 재현된다면 가상 데이터로 만든 작은 예제를 사용해 주세요.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 사용 환경
+      options:
+        - macOS Apple Silicon
+        - macOS Intel
+        - Windows x64
+        - 웹사이트 또는 기타
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: OS와 앱 버전
+      placeholder: "예시 macOS 15.4, Quetta Office 9.6.7"
+    validations:
+      required: true
+  - type: input
+    id: format
+    attributes:
+      label: 관련 파일 형식 또는 기능
+      placeholder: "예시 HWPX, 표가 있는 문서 저장"
+  - type: textarea
+    id: steps
+    attributes:
+      label: 재현 순서
+      placeholder: "어떤 파일을 열고 어떤 작업을 했는지 순서대로 적어주세요."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 기대한 결과
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 실제 결과와 오류 메시지
+    validations:
+      required: true
