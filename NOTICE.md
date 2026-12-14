@@ -17,3 +17,10 @@ Third-party components retain their own licenses.
 
 Source / 소스 코드
 https://github.com/quettasoft79/quetta-office
+
+## HWP 및 HWPX 문서 호환 기능
+
+본 제품은 한컴의 HWP 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.
+
+HWPX는 OWPML 기반 문서 형식입니다. Quetta Office는 한글과컴퓨터와 독립적으로 개발한 수정판이며 한글과컴퓨터의 공식 제품이 아닙니다.
+한컴의 파일 형식 안내 https://www.hancom.com/support/downloadCenter/hwpOwpml

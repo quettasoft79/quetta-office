@@ -14,6 +14,14 @@ Mac에서 HWP와 HWPX 문서를 열고 편집해 같은 형식으로 저장하�
 
 복잡한 양식은 변환 과정에서 배치가 달라질 수 있습니다. 원본을 보관하고 복사본에서 먼저 확인하세요.
 
+## HWP 및 HWPX 문서 안내
+
+본 제품은 한컴의 HWP 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.
+
+HWPX는 OWPML 기반 문서 형식입니다. [한컴의 공개 규격 및 사용 조건](https://www.hancom.com/support/downloadCenter/hwpOwpml)을 참고하세요. 한컴 제품, SDK, 글꼴 또는 상표를 재배포할 권리는 이 안내에 포함되지 않습니다. 별도로 추가할 때에는 해당 권리자의 조건을 확인하세요.
+
+[HWP·HWPX 사용 도움말](HWP-HELP.txt) · [저작권 고지](NOTICE.md)
+
 ## 소스 준비
 
 Git과 Python 3을 설치하고 충분한 디스크 공간을 확보하세요. 다음 명령은 upstream.json에 지정한 11개 저장소를 work 아래에 내려받고 5개 패치를 적용합니다. 작업 중 오류가 나면 중단합니다. 기존 작업 디렉터리를 자동 삭제하지 않습니다.
@@ -54,7 +62,7 @@ python3 bootstrap.py
 
 ```powershell
 python bootstrap.py --platform win
-Copy-Item LICENSE,NOTICE.md windows
+Copy-Item LICENSE,NOTICE.md,HWP-HELP.txt windows
 ```
 
 1. work/build_tools에서 VS 2019 Build Tools, Qt 5.15.2 MSVC 64비트, Python 3을 사용해 desktop 모듈을 구성합니다. `python configure.py --module desktop --platform win_64 --update 0 --qt-dir "$env:QT_DIR"` 이후 `python make.py`를 실행합니다.

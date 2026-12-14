@@ -7451,15 +7451,16 @@ index 0000000000..d711ce90df
 +#endif // HWP_READDOCX_H
 diff --git a/X2tConverter/src/lib/hwp_write.h b/X2tConverter/src/lib/hwp_write.h
 new file mode 100644
-index 0000000000..39e84d4dd4
+index 0000000000..17d5bda1af
 --- /dev/null
 +++ b/X2tConverter/src/lib/hwp_write.h
-@@ -0,0 +1,1698 @@
+@@ -0,0 +1,1699 @@
 +/*
 + * Copyright (C) Ascensio System SIA, 2009-2026
 + *
 + * SPDX-License-Identifier: AGPL-3.0-only
 + */
++// 본 제품은 한컴의 HWP 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.
 +
 +//
 +// the shared write model (hwp_model.h) -> hwp (legacy HWP 5.0 binary / CFB)
