@@ -1,0 +1,556 @@
+diff --git a/common/commonDefines.js b/common/commonDefines.js
+index 9580d4e9de..f381216f81 100644
+--- a/common/commonDefines.js
++++ b/common/commonDefines.js
+@@ -494,6 +494,9 @@ window.AscCommon.g_cIsBeta = "false";
+ 		DOCX_PACKAGE  : 0x0054,
+ 		OFORM  : 0x0055,
+ 		DOCXF  : 0x0056,
++		HWP  : 0x0059,
++		HWPX : 0x005a,
++		HWPML : 0x005b,
+ 		MD   : 0x005c,
+ 		DOCY : 0x1001,
+ 		CANVAS_WORD : 0x2001,
+diff --git a/word/Editor/Paragraph/RunContent/Text.js b/word/Editor/Paragraph/RunContent/Text.js
+index 446fe013ca..636b0917c7 100644
+--- a/word/Editor/Paragraph/RunContent/Text.js
++++ b/word/Editor/Paragraph/RunContent/Text.js
+@@ -476,10 +476,17 @@
+ 	{
+ 		return this.IsDigit();
+ 	};
+-	CRunText.prototype.IsSpaceAfter = function(fontHint)
++	CRunText.prototype.IsSpaceAfter = function(fontHint, isCharacterLevelBreak)
+ 	{
+ 		return ((this.Flags & FLAGS_SPACEAFTER)
+-			|| (AscWord.fonthint_EastAsia === fontHint && AscCommon.isAmbiguousCharacter(this.Value)));
++			|| (AscWord.fonthint_EastAsia === fontHint && AscCommon.isAmbiguousCharacter(this.Value))
++			// Hangul is deliberately not a break opportunity by default, but a paragraph can
++			// ask for character-level breaking (w:wordWrap), which is what HWP records per
++			// paragraph as korBrk and what Hancom renders.
++			|| (isCharacterLevelBreak
++				&& AscCommon.isHangul(this.Value)
++				&& this.CanBeAtEndOfLine()
++				&& !AscCommon.isEastAsianPunctuation(this.Value)));
+ 	};
+ 	CRunText.prototype.IsSpaceBefore = function(fontHint)
+ 	{
+diff --git a/word/Editor/Run.js b/word/Editor/Run.js
+index a86cd77f57..108138e9df 100644
+--- a/word/Editor/Run.js
++++ b/word/Editor/Run.js
+@@ -3867,7 +3867,7 @@ ParaRun.prototype.Recalculate_Range = function(PRS, ParaPr, Depth)
+ 					let isLigature  = Item.IsLigature();
+ 					let GraphemeLen = isLigature ? Item.GetLigatureWidth() : LetterLen;
+ 					
+-					let isBreakAfter = Item.IsSpaceAfter(textPr.RFonts.Hint);
++					let isBreakAfter = Item.IsSpaceAfter(textPr.RFonts.Hint, true === ParaPr.WordWrap);
+ 
+ 					if (FirstItemOnLine
+ 						&& (X + SpaceLen + WordLen + GraphemeLen > XEnd
+diff --git a/word/Editor/Serialize2.js b/word/Editor/Serialize2.js
+index d67bec0d16..8197ef5d01 100644
+--- a/word/Editor/Serialize2.js
++++ b/word/Editor/Serialize2.js
+@@ -221,7 +221,9 @@ var c_oSerProp_tblPrType = {
+ 	tblDescription: 18,
+ 	TableIndTwips: 19,
+ 	TableCellSpacingTwips: 20,
+-	tblOverlap: 21
++	tblOverlap: 21,
++	// Quetta-only (hwp:tblShape); core BinReaderWriterDefines.h carries the same number
++	HwpTblShape: 120
+ };
+ var c_oSer_tblpPrType = {
+     Page:0,
+@@ -288,7 +290,12 @@ var c_oSerProp_pPrType = {
+ 	SnapToGrid: 46,
+ 	Bidi: 47,
+ 	Spacing_AfterLines: 48,
+-	Spacing_BeforeLines: 49
++	Spacing_BeforeLines: 49,
++	WordWrap: 50,
++	// hwp:paraShape, Quetta only. The numbers match core's BinReaderWriterDefines.h and
++	// stay clear of the run upstream extends.
++	HwpCondense: 120,
++	HwpLineWrap: 121
+ };
+ var c_oSerProp_rPrType = {
+     Bold:0,
+@@ -2556,6 +2563,30 @@ function Binary_pPrWriter(memory, oNumIdMap, oBinaryHeaderFooterTableWriter, sav
+ 			this.memory.WriteByte(c_oSerPropLenType.Byte);
+ 			this.memory.WriteBool(pPr.Bidi);
+ 		}
++		if(null != pPr.WordWrap)
++		{
++			this.memory.WriteByte(c_oSerProp_pPrType.WordWrap);
++			this.memory.WriteByte(c_oSerPropLenType.Byte);
++			this.memory.WriteBool(pPr.WordWrap);
++		}
++		if(null != pPr.SnapToGrid)
++		{
++			this.memory.WriteByte(c_oSerProp_pPrType.SnapToGrid);
++			this.memory.WriteByte(c_oSerPropLenType.Byte);
++			this.memory.WriteBool(pPr.SnapToGrid);
++		}
++		if(null != pPr.HwpCondense)
++		{
++			this.memory.WriteByte(c_oSerProp_pPrType.HwpCondense);
++			this.memory.WriteByte(c_oSerPropLenType.Long);
++			this.memory.WriteLong(pPr.HwpCondense);
++		}
++		if(null != pPr.HwpLineWrap)
++		{
++			this.memory.WriteByte(c_oSerProp_pPrType.HwpLineWrap);
++			this.memory.WriteByte(c_oSerPropLenType.Byte);
++			this.memory.WriteByte(pPr.HwpLineWrap);
++		}
+     };
+     this.WriteInd = function(Ind)
+     {
+@@ -3423,6 +3454,13 @@ function Binary_rPrWriter(memory, saveParams)
+ 			this.memory.WriteByte(c_oSerPropLenType.Byte);
+ 			this.memory.WriteByte(rPr.Ligatures);
+ 		}
++		if (undefined !== rPr.CharScale)
++		{
++			// core c_oSerProp_rPrType::CompressText (w:w)
++			this.memory.WriteByte(c_oSerProp_rPrType.CompressText);
++			this.memory.WriteByte(c_oSerPropLenType.Long);
++			this.memory.WriteLong(rPr.CharScale);
++		}
+     };
+ };
+ function Binary_oMathWriter(memory, oMathPara, saveParams)
+@@ -4605,6 +4643,11 @@ Binary_tblPrWriter.prototype =
+ 			this.memory.WriteByte(c_oSerProp_tblPrType.tblDescription);
+ 			this.memory.WriteString2(tblPr.TableDescription);
+ 		}
++		if(null != tblPr.HwpTblShape)
++		{
++			this.memory.WriteByte(c_oSerProp_tblPrType.HwpTblShape);
++			this.memory.WriteString2(tblPr.HwpTblShape);
++		}
+ 		if (tblPr.PrChange && tblPr.ReviewInfo) {
+ 			this.bs.WriteItem(c_oSerProp_tblPrType.tblPrChange, function(){WriteTrackRevision(oThis.bs, oThis.saveParams.trackRevisionId++, tblPr.ReviewInfo, {btw: oThis, tblPr: tblPr.PrChange});});
+ 		}
+@@ -9329,6 +9372,18 @@ function Binary_pPrReader(doc, oReadResult, stream)
+             case c_oSerProp_pPrType.WidowControl:
+ 				pPr.WidowControl = this.stream.GetBool();
+                 break;
++            case c_oSerProp_pPrType.WordWrap:
++				pPr.WordWrap = this.stream.GetBool();
++                break;
++			case c_oSerProp_pPrType.SnapToGrid:
++				pPr.SnapToGrid = this.stream.GetBool();
++				break;
++			case c_oSerProp_pPrType.HwpCondense:
++				pPr.HwpCondense = this.stream.GetLongLE();
++				break;
++			case c_oSerProp_pPrType.HwpLineWrap:
++				pPr.HwpLineWrap = this.stream.GetUChar();
++				break;
+             case c_oSerProp_pPrType.Tab:
+                 pPr.Tabs = new CParaTabs();
+                 res = this.bcr.Read2(length, function(t, l){
+@@ -10386,6 +10441,9 @@ function Binary_rPrReader(doc, oReadResult, stream)
+ 			case c_oSerProp_rPrType.Ligatures:
+ 				rPr.Ligatures = this.stream.GetByte();
+ 				break;
++			case c_oSerProp_rPrType.CompressText:
++				rPr.CharScale = this.stream.GetLongLE();
++				break;
+             default:
+                 res = c_oSerConstants.ReadUnknown;
+                 break;
+@@ -10476,6 +10534,10 @@ Binary_tblPrReader.prototype =
+ 		{
+ 			Pr.TableDescription = this.stream.GetString2LE(length);
+ 		}
++		else if( c_oSerProp_tblPrType.HwpTblShape === type )
++		{
++			Pr.HwpTblShape = this.stream.GetString2LE(length);
++		}
+ 		else if( c_oSerProp_tblPrType.tblPrChange === type && this.oReadResult.checkReadRevisions() && (!this.oReadResult.bCopyPaste || this.oReadResult.isDocumentPasting()))
+ 		{
+ 			var tblPrChange = new CTablePr();
+diff --git a/word/Editor/Styles.js b/word/Editor/Styles.js
+index 080533bae3..5d7293d68b 100644
+--- a/word/Editor/Styles.js
++++ b/word/Editor/Styles.js
+@@ -10949,6 +10949,9 @@ function CTablePr()
+     this.TableLayout           = undefined;
+     this.TableDescription      = undefined;
+     this.TableCaption          = undefined;
++    // hwp:tblShape attribute text left by the HWP import for the HWP writer (core
++    // Converter2OOXML::WriteTable); kept, never interpreted here.
++    this.HwpTblShape           = undefined;
+     this.PrChange              = undefined;
+     this.ReviewInfo            = undefined;
+ }
+@@ -11006,6 +11009,7 @@ CTablePr.prototype.Copy = function(bCopyPrChange)
+ 
+ 	TablePr.TableDescription = this.TableDescription;
+ 	TablePr.TableCaption     = this.TableCaption;
++	TablePr.HwpTblShape      = this.HwpTblShape;
+ 
+ 	if (true === bCopyPrChange && undefined !== this.PrChange)
+ 	{
+@@ -11078,6 +11082,9 @@ CTablePr.prototype.Merge = function(TablePr)
+ 
+ 	if (undefined !== TablePr.TableCaption)
+ 		this.TableCaption = TablePr.TableCaption;
++
++	if (undefined !== TablePr.HwpTblShape)
++		this.HwpTblShape = TablePr.HwpTblShape;
+ };
+ CTablePr.prototype.Is_Equal = function(TablePr)
+ {
+@@ -11246,6 +11253,7 @@ CTablePr.prototype.Set_FromObject = function(TablePr)
+ 
+ 	this.TableDescription = TablePr.TableDescription;
+ 	this.TableCaption     = TablePr.TableCaption;
++	this.HwpTblShape      = TablePr.HwpTblShape;
+ };
+ CTablePr.prototype.Check_PresentationPr = function(Theme)
+ {
+@@ -11419,6 +11427,15 @@ CTablePr.prototype.Write_ToBinary = function(Writer)
+ 		Flags |= 1048576;
+ 	}
+ 
++	// 2026-12-14: Quetta-only, after everything upstream writes. A build without it does
++	// not read these bytes, so an editor of another version on the same co-editing
++	// session misreads the rest of that one change (decided with the user).
++	if (undefined !== this.HwpTblShape)
++	{
++		Writer.WriteString2(this.HwpTblShape);
++		Flags |= 2097152;
++	}
++
+ 	var EndPos = Writer.GetCurPosition();
+ 	Writer.Seek(StartPos);
+ 	Writer.WriteLong(Flags);
+@@ -11537,6 +11554,9 @@ CTablePr.prototype.Read_FromBinary = function(Reader)
+ 		this.PrChange.ReadFromBinary(Reader);
+ 		this.ReviewInfo.ReadFromBinary(Reader);
+ 	}
++
++	if (2097152 & Flags)
++		this.HwpTblShape = Reader.GetString2();
+ };
+ CTablePr.prototype.WriteToBinary = function(oWriter)
+ {
+@@ -13089,6 +13109,10 @@ function CTextPr()
+     this.Vanish     = undefined;
+ 	this.Ligatures  = undefined;
+ 
++	// w:w (HWP 장평, percent). 보관만 하고 조판에는 쓰지 않는다.
++	// 2026-12-11: DOCY 에는 번호 44(CompressText)가 있는데 편집기가 읽고도 버려 저장 때 장평이 사라졌다.
++	this.CharScale  = undefined;
++
+     this.TextOutline    = undefined;
+     this.TextFill       = undefined;
+ 	this.HighlightColor = undefined;
+@@ -13130,6 +13154,7 @@ CTextPr.prototype.Clear = function()
+ 	this.Shd            = undefined;
+ 	this.Vanish         = undefined;
+ 	this.Ligatures      = undefined;
++	this.CharScale      = undefined;
+ 	this.TextOutline    = undefined;
+ 	this.TextFill       = undefined;
+ 	this.HighlightColor = undefined;
+@@ -13195,6 +13220,7 @@ CTextPr.prototype.Copy = function(bCopyPrChange, oPr)
+ 
+ 	TextPr.Vanish    = this.Vanish;
+ 	TextPr.Ligatures = this.Ligatures;
++	TextPr.CharScale = this.CharScale;
+ 
+ 	if (true === bCopyPrChange && undefined !== this.PrChange)
+ 	{
+@@ -13234,6 +13260,7 @@ CTextPr.prototype.createDuplicateForSmartArt = function(oPr)
+ 
+ 	TextPr.Vanish    = this.Vanish;
+ 	TextPr.Ligatures = this.Ligatures;
++	TextPr.CharScale = this.CharScale;
+ 
+ 	if (oPr.custT) {
+ 		TextPr.FontSize = this.FontSize;
+@@ -13387,6 +13414,9 @@ CTextPr.prototype.Merge = function(TextPr)
+ 	if (undefined !== TextPr.Ligatures && null !== TextPr.Ligatures)
+ 		this.Ligatures = TextPr.Ligatures;
+ 
++	if (undefined !== TextPr.CharScale && null !== TextPr.CharScale)
++		this.CharScale = TextPr.CharScale;
++
+ 	if (TextPr.TextOutline)
+ 		this.TextOutline = TextPr.TextOutline.createDuplicate();
+ 
+@@ -13566,6 +13596,11 @@ CTextPr.prototype.Apply = function(textPr)
+ 	else if (undefined !== textPr.Ligatures)
+ 		this.Ligatures = textPr.Ligatures;
+ 	
++	if (null === textPr.CharScale)
++		this.CharScale = undefined;
++	else if (undefined !== textPr.CharScale)
++		this.CharScale = textPr.CharScale;
++	
+ 	if (null === textPr.FontScale)
+ 		this.FontScale = undefined;
+ 	else if (undefined !== textPr.FontScale)
+@@ -13603,6 +13638,7 @@ CTextPr.prototype.InitDefault = function(nCompatibilityMode)
+ 	this.Shd     = undefined;
+ 	this.Vanish  = false;
+ 	this.Ligatures  = Asc.LigaturesType.None;
++	this.CharScale  = undefined;
+ 
+ 	this.TextOutline    = undefined;
+ 	this.TextFill       = undefined;
+@@ -13682,6 +13718,7 @@ CTextPr.prototype.Set_FromObject = function(TextPr, isUndefinedToNull)
+ 
+ 	this.Vanish         = CheckUndefinedToNull(isUndefinedToNull, TextPr.Vanish);
+ 	this.Ligatures      = CheckUndefinedToNull(isUndefinedToNull, TextPr.Ligatures);
++	this.CharScale      = CheckUndefinedToNull(isUndefinedToNull, TextPr.CharScale);
+ 	this.Unifill        = CheckUndefinedToNull(isUndefinedToNull, TextPr.Unifill);
+ 	this.FontRef        = CheckUndefinedToNull(isUndefinedToNull, TextPr.FontRef);
+ 	this.TextFill       = CheckUndefinedToNull(isUndefinedToNull, TextPr.TextFill);
+@@ -13799,6 +13836,9 @@ CTextPr.prototype.Compare = function(TextPr)
+ 	if (undefined !== this.Ligatures && this.Ligatures !== TextPr.Ligatures)
+ 		this.Ligatures = undefined;
+ 
++	if (undefined !== this.CharScale && this.CharScale !== TextPr.CharScale)
++		this.CharScale = undefined;
++
+ 	if (undefined !== this.FontScale && this.FontScale !== TextPr.FontScale)
+ 		this.FontScale = undefined;
+ 
+@@ -14182,6 +14222,15 @@ CTextPr.prototype.Write_ToBinary = function(Writer)
+ 		Flags |= (1 << 31);
+ 	}
+ 
++	// 2026-12-11: 위 Flags 의 32비트가 모두 차서 장평은 둘째 플래그 워드에 둔다.
++	// 워드는 항상 쓰므로 Read_FromBinary 와 같은 빌드끼리만 맞는다(변경 이력·복사 버퍼).
++	// 2026-12-14: 실행 취소·복사·공동 편집에서 장평을 지키려고 다시 넣었다. 버전이 다른
++	// 편집기끼리 공동 편집하면 글자 속성 변경이 어긋나 읽힌다는 것을 알고 사용자와 정했다.
++	var Flags2 = (undefined !== this.CharScale) ? 1 : 0;
++	Writer.WriteLong(Flags2);
++	if (Flags2 & 1)
++		Writer.WriteLong(this.CharScale);
++
+ 	var EndPos = Writer.GetCurPosition();
+ 	Writer.Seek(StartPos);
+ 	Writer.WriteLong(Flags);
+@@ -14349,6 +14398,10 @@ CTextPr.prototype.Read_FromBinary = function(Reader)
+ 
+ 	if (Flags & (1 << 31))
+ 		this.Ligatures = Reader.GetByte();
++
++	var Flags2 = Reader.GetLong();
++	if (Flags2 & 1)
++		this.CharScale = Reader.GetLong();
+ };
+ CTextPr.prototype.Check_NeedRecalc = function()
+ {
+@@ -14613,6 +14666,9 @@ CTextPr.prototype.Is_Equal = function(TextPr)
+ 	if (this.Ligatures !== TextPr.Ligatures)
+ 		return false;
+ 
++	if (this.CharScale !== TextPr.CharScale)
++		return false;
++
+ 	if (!IsEqualStyleObjects(this.Shd, TextPr.Shd))
+ 		return false;
+ 	if (undefined != TextPr.AscLine)
+@@ -14663,6 +14719,7 @@ CTextPr.prototype.Is_Empty = function()
+ 		|| undefined !== this.Shd
+ 		|| undefined !== this.Vanish
+ 		|| undefined !== this.Ligatures
++		|| undefined !== this.CharScale
+ 		|| undefined !== this.TextOutline
+ 		|| undefined !== this.TextFill
+ 		|| undefined !== this.HighlightColor)
+@@ -14776,6 +14833,9 @@ CTextPr.prototype.GetDiff = function(oTextPr)
+ 	if (this.Ligatures !== oTextPr.Ligatures)
+ 		oResultTextPr.Ligatures = this.Ligatures;
+ 
++	if (this.CharScale !== oTextPr.CharScale)
++		oResultTextPr.CharScale = this.CharScale;
++
+ 	if (this.Shd && !this.Shd.IsEqual(oTextPr.Shd))
+ 		oResultTextPr.Shd = this.Shd.Copy();
+ 
+@@ -16264,6 +16324,15 @@ function CParaPr()
+ 	this.ReviewInfo        = undefined;
+ 
+ 	this.SuppressLineNumbers = undefined;
++
++	// Carried for HWP/HWPX round trips only; nothing in the editor changes them.
++	// WordWrap is w:wordWrap (HWP korBrk, see CRunText.IsSpaceAfter), SnapToGrid is
++	// w:snapToGrid, and HwpCondense (최소 공백, percent) and HwpLineWrap (0 break,
++	// 1 squeeze, 2 keep) are the two attributes of the hwp:paraShape element.
++	this.WordWrap    = undefined;
++	this.SnapToGrid  = undefined;
++	this.HwpCondense = undefined;
++	this.HwpLineWrap = undefined;
+ }
+ 
+ CParaPr.fromObject = function(obj)
+@@ -16372,6 +16441,8 @@ CParaPr.prototype.Copy = function(bCopyPrChange, oPr)
+ 	if (undefined !== this.SuppressLineNumbers)
+ 		ParaPr.SuppressLineNumbers = this.SuppressLineNumbers;
+ 
++	ParaPr.MergeHwpPr(this);
++
+ 	return ParaPr;
+ };
+ CParaPr.prototype.createDuplicateForSmartArt = function (bCopyPrChange, oPr) {
+@@ -16546,6 +16617,33 @@ CParaPr.prototype.Merge = function(ParaPr)
+ 
+ 	if (undefined !== ParaPr.SuppressLineNumbers)
+ 		this.SuppressLineNumbers = ParaPr.SuppressLineNumbers;
++
++	this.MergeHwpPr(ParaPr);
++};
++/**
++ * Takes over the HWP round-trip properties the other set defines (see the constructor)
++ * @param {CParaPr} ParaPr
++ */
++CParaPr.prototype.MergeHwpPr = function(ParaPr)
++{
++	if (undefined !== ParaPr.WordWrap)
++		this.WordWrap = ParaPr.WordWrap;
++
++	if (undefined !== ParaPr.SnapToGrid)
++		this.SnapToGrid = ParaPr.SnapToGrid;
++
++	if (undefined !== ParaPr.HwpCondense)
++		this.HwpCondense = ParaPr.HwpCondense;
++
++	if (undefined !== ParaPr.HwpLineWrap)
++		this.HwpLineWrap = ParaPr.HwpLineWrap;
++};
++CParaPr.prototype.IsEqualHwpPr = function(ParaPr)
++{
++	return (this.WordWrap === ParaPr.WordWrap
++		&& this.SnapToGrid === ParaPr.SnapToGrid
++		&& this.HwpCondense === ParaPr.HwpCondense
++		&& this.HwpLineWrap === ParaPr.HwpLineWrap);
+ };
+ CParaPr.prototype.InitDefault = function(nCompatibilityMode)
+ {
+@@ -16714,6 +16812,8 @@ CParaPr.prototype.Set_FromObject = function(ParaPr)
+ 
+ 	if (undefined !== ParaPr.SuppressLineNumbers)
+ 		this.SuppressLineNumbers = ParaPr.SuppressLineNumbers;
++
++	this.MergeHwpPr(ParaPr);
+ };
+ CParaPr.prototype.SetFromObject = function(oPr)
+ {
+@@ -16849,6 +16949,18 @@ CParaPr.prototype.Compare = function(ParaPr)
+ 	if (this.SuppressLineNumbers === ParaPr.SuppressLineNumbers)
+ 		Result_ParaPr.SuppressLineNumbers = this.SuppressLineNumbers;
+ 
++	if (this.WordWrap === ParaPr.WordWrap)
++		Result_ParaPr.WordWrap = this.WordWrap;
++
++	if (this.SnapToGrid === ParaPr.SnapToGrid)
++		Result_ParaPr.SnapToGrid = this.SnapToGrid;
++
++	if (this.HwpCondense === ParaPr.HwpCondense)
++		Result_ParaPr.HwpCondense = this.HwpCondense;
++
++	if (this.HwpLineWrap === ParaPr.HwpLineWrap)
++		Result_ParaPr.HwpLineWrap = this.HwpLineWrap;
++
+ 	return Result_ParaPr;
+ };
+ CParaPr.prototype.Write_ToBinary = function(Writer)
+@@ -17014,6 +17126,30 @@ CParaPr.prototype.Write_ToBinary = function(Writer)
+ 		Flags |= (1 << 25);
+ 	}
+ 
++	if (undefined !== this.WordWrap)
++	{
++		Writer.WriteBool(this.WordWrap);
++		Flags |= (1 << 26);
++	}
++
++	if (undefined !== this.SnapToGrid)
++	{
++		Writer.WriteBool(this.SnapToGrid);
++		Flags |= (1 << 27);
++	}
++
++	if (undefined !== this.HwpCondense)
++	{
++		Writer.WriteLong(this.HwpCondense);
++		Flags |= (1 << 28);
++	}
++
++	if (undefined !== this.HwpLineWrap)
++	{
++		Writer.WriteByte(this.HwpLineWrap);
++		Flags |= (1 << 29);
++	}
++
+ 	var EndPos = Writer.GetCurPosition();
+ 	Writer.Seek(StartPos);
+ 	Writer.WriteLong(Flags);
+@@ -17148,6 +17284,18 @@ CParaPr.prototype.Read_FromBinary = function(Reader)
+ 	
+ 	if (Flags & (1 << 25))
+ 		this.Bidi = Reader.GetBool();
++
++	if (Flags & (1 << 26))
++		this.WordWrap = Reader.GetBool();
++
++	if (Flags & (1 << 27))
++		this.SnapToGrid = Reader.GetBool();
++
++	if (Flags & (1 << 28))
++		this.HwpCondense = Reader.GetLong();
++
++	if (Flags & (1 << 29))
++		this.HwpLineWrap = Reader.GetByte();
+ };
+ CParaPr.prototype.isEqual = function(ParaPrUOld,ParaPrNew)
+ {
+@@ -17196,6 +17344,7 @@ CParaPr.prototype.Is_Equal = function(ParaPr)
+ 		|| this.OutlineLvl !== ParaPr.OutlineLvl
+ 		|| this.SuppressLineNumbers !== ParaPr.SuppressLineNumbers
+ 		|| this.Bidi !== ParaPr.Bidi
++		|| !this.IsEqualHwpPr(ParaPr)
+ 	);
+ };
+ CParaPr.prototype.IsEqual = function(paraPr)
+@@ -17273,6 +17422,18 @@ CParaPr.prototype.GetDiff = function(oParaPr)
+ 
+ 	if (this.SuppressLineNumbers !== oParaPr.SuppressLineNumbers)
+ 		oResultParaPr.SuppressLineNumbers = this.SuppressLineNumbers;
++
++	if (this.WordWrap !== oParaPr.WordWrap)
++		oResultParaPr.WordWrap = this.WordWrap;
++
++	if (this.SnapToGrid !== oParaPr.SnapToGrid)
++		oResultParaPr.SnapToGrid = this.SnapToGrid;
++
++	if (this.HwpCondense !== oParaPr.HwpCondense)
++		oResultParaPr.HwpCondense = this.HwpCondense;
++
++	if (this.HwpLineWrap !== oParaPr.HwpLineWrap)
++		oResultParaPr.HwpLineWrap = this.HwpLineWrap;
+ 	
+ 	if (this.Bidi !== oParaPr.Bidi)
+ 		oResultParaPr.Bidi = this.Bidi;
+@@ -17409,6 +17570,10 @@ CParaPr.prototype.Is_Empty = function(oPr)
+ 		|| undefined !== this.OutlineLvl
+ 		|| undefined !== this.SuppressLineNumbers
+ 		|| undefined !== this.Bidi
++		|| undefined !== this.WordWrap
++		|| undefined !== this.SnapToGrid
++		|| undefined !== this.HwpCondense
++		|| undefined !== this.HwpLineWrap
+ 	);
+ };
+ CParaPr.prototype.IsEmpty = function()

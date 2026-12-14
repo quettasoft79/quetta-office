@@ -1,0 +1,30 @@
+{
+  "name": "Quetta MCP Bridge",
+  "nameLocale": {
+    "ko": "Quetta MCP 연결"
+  },
+  "guid": "asc.{D6D9F2D2-BABE-4A76-92E6-1876C3D7B6F8}",
+  "version": "0.1.0",
+  "minVersion": "8.2.0",
+  "variations": [
+    {
+      "description": "Lets a local MCP server (Claude Code, qwen-code) read and edit the document that is open in this window.",
+      "descriptionLocale": {
+        "ko": "로컬 MCP 서버(Claude Code, qwen-code)가 이 창에 열린 문서를 읽고 고칠 수 있게 합니다."
+      },
+      "url": "index.html",
+      "icons": "resources/icon%scale%(default).%extension%(png)",
+      "isViewer": false,
+      "EditorsSupport": [
+        "word",
+        "cell",
+        "slide",
+        "pdf"
+      ],
+      "type": "background",
+      "initDataType": "none",
+      "buttons": [],
+      "events": []
+    }
+  ]
+}

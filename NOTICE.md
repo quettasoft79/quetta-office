@@ -1,0 +1,19 @@
+# Quetta Office
+
+Quetta Office는 Ascensio System SIA가 개발한 ONLYOFFICE Desktop Editors의 독립 수정판입니다.
+원본 저작권은 Ascensio System SIA 및 각 기여자에게 있습니다. 원본 개발사가 이 수정판을 보증하지 않습니다.
+
+Quetta Office is an independent modification of ONLYOFFICE Desktop Editors developed by Ascensio System SIA.
+Copyright (C) 2009–2026 Ascensio System SIA and contributors.
+Changes by Quetta Soft through 2026-12-15 include HWP/HWPX editing and export,
+localization, branding, cloud storage integration and legal notices.
+
+You may redistribute and modify the covered code under GNU AGPL version 3 with the
+additional terms in LICENSE. The software comes WITHOUT ANY WARRANTY, including
+merchantability or fitness for a particular purpose. Retain upstream legal notices.
+Certain upstream artwork, icons and documentation are covered by CC BY-SA 4.0
+(https://creativecommons.org/licenses/by-sa/4.0/). Trademark rights are not granted.
+Third-party components retain their own licenses.
+
+Source / 소스 코드
+https://github.com/quettasoft79/quetta-office

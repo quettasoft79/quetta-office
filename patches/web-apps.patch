@@ -1,0 +1,280 @@
+diff --git a/apps/common/index.html b/apps/common/index.html
+index 27ba666484..7847b5d19d 100644
+--- a/apps/common/index.html
++++ b/apps/common/index.html
+@@ -1,7 +1,7 @@
+ <!DOCTYPE html>
+ <html lang="en">
+   <head>
+-      <title>ONLYOFFICE Documents</title>
++      <title>Quetta Office Documents</title>
+       <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+       <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=IE8">
+       <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no">
+diff --git a/apps/common/main/resources/img/doc-formats/large/hwp.svg b/apps/common/main/resources/img/doc-formats/large/hwp.svg
+new file mode 100644
+index 0000000000..837f673613
+--- /dev/null
++++ b/apps/common/main/resources/img/doc-formats/large/hwp.svg
+@@ -0,0 +1,6 @@
++<svg width="24" height="30" viewBox="0 0 24 30" fill="none" xmlns="http://www.w3.org/2000/svg">
++    <path d="M1 2a2 2 0 0 1 2-2h13.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V28a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2z" fill="#fff"/>
++    <path d="M1 2a2 2 0 0 1 2-2h13.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V28a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2zm21 5h-3.12c-.403 0-.735 0-1.006-.022-.281-.023-.54-.072-.782-.196a2 2 0 0 1-.874-.874c-.124-.243-.173-.501-.196-.782C16 4.856 16 4.523 16 4.12V1H3a1 1 0 0 0-1 1v26a1 1 0 0 0 1 1h18a1 1 0 0 0 1-1zm-.414-1L17 1.414V4.1c0 .428 0 .72.019.944.018.22.05.332.09.41a1 1 0 0 0 .437.437c.078.04.19.072.41.09.225.019.516.019.944.019z" fill="#BBB"/>
++    <path d="M6 15a1 1 0 1 0 0 2h12a1 1 0 1 0 0-2zm0 4a1 1 0 1 0 0 2h7a1 1 0 1 0 0-2z" fill="#A9CBDD"/>
++    <path d="M5 12a1 1 0 0 1 1-1h12a1 1 0 1 1 0 2H6a1 1 0 0 1-1-1" fill="#287CA9"/>
++</svg>
+diff --git a/apps/common/main/resources/img/doc-formats/large/hwpx.svg b/apps/common/main/resources/img/doc-formats/large/hwpx.svg
+new file mode 100644
+index 0000000000..837f673613
+--- /dev/null
++++ b/apps/common/main/resources/img/doc-formats/large/hwpx.svg
+@@ -0,0 +1,6 @@
++<svg width="24" height="30" viewBox="0 0 24 30" fill="none" xmlns="http://www.w3.org/2000/svg">
++    <path d="M1 2a2 2 0 0 1 2-2h13.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V28a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2z" fill="#fff"/>
++    <path d="M1 2a2 2 0 0 1 2-2h13.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V28a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2zm21 5h-3.12c-.403 0-.735 0-1.006-.022-.281-.023-.54-.072-.782-.196a2 2 0 0 1-.874-.874c-.124-.243-.173-.501-.196-.782C16 4.856 16 4.523 16 4.12V1H3a1 1 0 0 0-1 1v26a1 1 0 0 0 1 1h18a1 1 0 0 0 1-1zm-.414-1L17 1.414V4.1c0 .428 0 .72.019.944.018.22.05.332.09.41a1 1 0 0 0 .437.437c.078.04.19.072.41.09.225.019.516.019.944.019z" fill="#BBB"/>
++    <path d="M6 15a1 1 0 1 0 0 2h12a1 1 0 1 0 0-2zm0 4a1 1 0 1 0 0 2h7a1 1 0 1 0 0-2z" fill="#A9CBDD"/>
++    <path d="M5 12a1 1 0 0 1 1-1h12a1 1 0 1 1 0 2H6a1 1 0 0 1-1-1" fill="#287CA9"/>
++</svg>
+diff --git a/apps/documenteditor/main/app/view/FileMenuPanels.js b/apps/documenteditor/main/app/view/FileMenuPanels.js
+index 2a3d2fe3a7..700e019f1d 100644
+--- a/apps/documenteditor/main/app/view/FileMenuPanels.js
++++ b/apps/documenteditor/main/app/view/FileMenuPanels.js
+@@ -63,6 +63,8 @@ define([], function () {
+             {name: 'MD',    imgCls: 'md',   type: Asc.c_oAscFileType.MD},
+             {name: 'RTF',   imgCls: 'rtf',   type: Asc.c_oAscFileType.RTF},
+             {name: 'TXT',   imgCls: 'txt',   type: Asc.c_oAscFileType.TXT},
++            {name: 'HWPX',  imgCls: 'hwpx',  type: Asc.c_oAscFileType.HWPX},
++            {name: 'HWP',   imgCls: 'hwp',   type: Asc.c_oAscFileType.HWP},
+             {name: 'FB2',   imgCls: 'fb2',  type: Asc.c_oAscFileType.FB2},
+             {name: 'EPUB',  imgCls: 'epub',  type: Asc.c_oAscFileType.EPUB},
+             {name: 'HTML (Zipped)',  imgCls: 'html',  type: Asc.c_oAscFileType.HTML}
+@@ -185,6 +187,8 @@ define([], function () {
+             {name: 'MD',   imgCls: 'md',   type: Asc.c_oAscFileType.MD, ext: '.md'},
+             {name: 'RTF',   imgCls: 'rtf',   type: Asc.c_oAscFileType.RTF, ext: '.rtf'},
+             {name: 'TXT',   imgCls: 'txt',   type: Asc.c_oAscFileType.TXT, ext: '.txt'},
++            {name: 'HWPX',  imgCls: 'hwpx',  type: Asc.c_oAscFileType.HWPX, ext: '.hwpx'},
++            {name: 'HWP',   imgCls: 'hwp',   type: Asc.c_oAscFileType.HWP, ext: '.hwp'},
+             {name: 'FB2',   imgCls: 'fb2',  type: Asc.c_oAscFileType.FB2, ext: '.fb2'},
+             {name: 'EPUB',  imgCls: 'epub',  type: Asc.c_oAscFileType.EPUB, ext: '.epub'},
+             {name: 'HTML (Zipped)',  imgCls: 'html',  type: Asc.c_oAscFileType.HTML, ext: '.html'}
+diff --git a/apps/documenteditor/main/index.html b/apps/documenteditor/main/index.html
+index 981a512f14..19c39222a9 100644
+--- a/apps/documenteditor/main/index.html
++++ b/apps/documenteditor/main/index.html
+@@ -1,7 +1,7 @@
+ <!doctype html>
+ <html>
+ <head>
+-    <title>ONLYOFFICE Documents</title>
++    <title>Quetta Office Documents</title>
+     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=IE8">
+     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no">
+diff --git a/apps/pdfeditor/main/index.html b/apps/pdfeditor/main/index.html
+index b5c4ca2bea..a133b5258c 100644
+--- a/apps/pdfeditor/main/index.html
++++ b/apps/pdfeditor/main/index.html
+@@ -1,7 +1,7 @@
+ <!doctype html>
+ <html>
+ <head>
+-    <title>ONLYOFFICE PDF Editor</title>
++    <title>Quetta Office PDF Editor</title>
+     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=IE8">
+     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no">
+diff --git a/apps/presentationeditor/main/index.html b/apps/presentationeditor/main/index.html
+index 12a818e94c..8f6bb85c5d 100644
+--- a/apps/presentationeditor/main/index.html
++++ b/apps/presentationeditor/main/index.html
+@@ -1,7 +1,7 @@
+ <!DOCTYPE html>
+ <html style="width:100%; height:100%;">
+ <head>
+-    <title>ONLYOFFICE Presentation Editor</title>
++    <title>Quetta Office Presentation Editor</title>
+     <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=IE8"/>
+     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no">
+diff --git a/apps/spreadsheeteditor/main/index.html b/apps/spreadsheeteditor/main/index.html
+index 686ccb4ef6..d9bf3d0e31 100644
+--- a/apps/spreadsheeteditor/main/index.html
++++ b/apps/spreadsheeteditor/main/index.html
+@@ -1,7 +1,7 @@
+ <!DOCTYPE html>
+ <html>
+ <head>
+-    <title>ONLYOFFICE Document Editor</title>
++    <title>Quetta Office Document Editor</title>
+     <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=IE8"/>
+     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no">
+diff --git a/apps/visioeditor/main/index.html b/apps/visioeditor/main/index.html
+index 06666d97fe..87673c25ef 100644
+--- a/apps/visioeditor/main/index.html
++++ b/apps/visioeditor/main/index.html
+@@ -1,7 +1,7 @@
+ <!DOCTYPE html>
+ <html style="width:100%; height:100%;">
+ <head>
+-    <title>ONLYOFFICE Visio Editor</title>
++    <title>Quetta Office Visio Editor</title>
+     <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=IE8"/>
+     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no">
+diff --git a/build/Gruntfile.js b/build/Gruntfile.js
+index 04d001546d..4988efa9d9 100644
+--- a/build/Gruntfile.js
++++ b/build/Gruntfile.js
+@@ -71,7 +71,7 @@ module.exports = function(grunt) {
+     global.jsreplacements = [
+                 {
+                     from: /\{\{SUPPORT_EMAIL\}\}/g,
+-                    to: _encode(process.env.SUPPORT_EMAIL) || 'support@onlyoffice.com'
++                    to: _encode(process.env.SUPPORT_EMAIL) || 'support@quetta-soft.com'
+                 },{
+                     from: /\{\{SUPPORT_URL\}\}/g,
+                     to: _encode(process.env.SUPPORT_URL) || 'https://support.onlyoffice.com'
+@@ -80,13 +80,13 @@ module.exports = function(grunt) {
+                     to: _encode(process.env.SALES_EMAIL) || 'sales@onlyoffice.com'
+                 },{
+                     from: /\{\{PUBLISHER_URL\}\}/g,
+-                    to: _encode(process.env.PUBLISHER_URL) || 'https://www.onlyoffice.com'
++                    to: _encode(process.env.PUBLISHER_URL) || 'https://quetta-soft.com'
+                 },{
+                     from: /\{\{PUBLISHER_PHONE\}\}/,
+                     to: process.env['PUBLISHER_PHONE'] || '+371 633-99867'
+                 },{
+                     from: /\{\{PUBLISHER_NAME\}\}/g,
+-                    to: _encode(process.env.PUBLISHER_NAME) || 'Ascensio System SIA'
++                    to: _encode(process.env.PUBLISHER_NAME) || 'Quetta'
+                 },{
+                     from: /\{\{PUBLISHER_ADDRESS\}\}/,
+                     to: _encode(process.env.PUBLISHER_ADDRESS) || '20A-12 Ernesta Birznieka-Upisha street, Riga, Latvia, EU, LV-1050'
+@@ -95,10 +95,10 @@ module.exports = function(grunt) {
+                     to: _encode(process.env.API_URL_EDITING_CALLBACK) || 'https://api.onlyoffice.com/editors/callback'
+                 },{
+                     from: /\{\{COMPANY_NAME\}\}/g,
+-                    to: _encode(process.env.COMPANY_NAME) || 'ONLYOFFICE'
++                    to: _encode(process.env.COMPANY_NAME) || 'Quetta Office'
+                 }, {
+                     from: /\{\{APP_TITLE_TEXT\}\}/g,
+-                    to: _encode(process.env.APP_TITLE_TEXT) || 'ONLYOFFICE'
++                    to: _encode(process.env.APP_TITLE_TEXT) || 'Quetta Office'
+                 }, {
+                     from: /\{\{HELP_URL\}\}/g,
+                     to: _encode(process.env.HELP_URL) || 'https://helpcenter.onlyoffice.com'
+@@ -286,7 +286,7 @@ module.exports = function(grunt) {
+                           to: packageFile.version
+                       },{
+                           from: /\{\{APP_CUSTOMER_NAME\}\}/g,
+-                          to: process.env['APP_CUSTOMER_NAME'] || 'ONLYOFFICE'
++                          to: process.env['APP_CUSTOMER_NAME'] || 'Quetta Office'
+                       },{
+                           from: /\/\*\*[\s\S]+\.com\s+\*\//,
+                           to: copyright
+diff --git a/build/common.json b/build/common.json
+index c5ae5a67a2..0d45f0877b 100644
+--- a/build/common.json
++++ b/build/common.json
+@@ -1,7 +1,7 @@
+ {
+     "name": "common",
+     "version": "4.3.0",
+-    "build": 39,
++    "build": 42,
+     "homepage": "http://www.onlyoffice.com",
+     "private": true,
+     "sdk": {
+@@ -17,7 +17,7 @@
+                         "src": [
+                             "Images/*",
+                             "Images/placeholders/*",
+-							"Images/content_controls/*",
++                            "Images/content_controls/*",
+                             "Native/*.js",
+                             "libfont/js/fonts.*",
+                             "libfont/wasm/fonts.*"
+diff --git a/build/documenteditor.json b/build/documenteditor.json
+index bc01dba9f9..72bbd0df82 100644
+--- a/build/documenteditor.json
++++ b/build/documenteditor.json
+@@ -1,7 +1,7 @@
+ {
+     "name": "documenteditor",
+     "version": "4.3.0",
+-    "build": 1150,
++    "build": 1153,
+     "homepage": "http://www.onlyoffice.com",
+     "private": true,
+     "main": {
+@@ -102,7 +102,7 @@
+                 }
+             },
+             "postload": {
+-                "options":{
++                "options": {
+                     "baseUrl": "../apps/",
+                     "optimize": "none",
+                     "name": "../apps/documenteditor/main/app_pack.js",
+diff --git a/build/pdfeditor.json b/build/pdfeditor.json
+index 7bc2174433..c7eac2cb4b 100644
+--- a/build/pdfeditor.json
++++ b/build/pdfeditor.json
+@@ -1,7 +1,7 @@
+ {
+     "name": "pdfeditor",
+     "version": "4.3.0",
+-    "build": 1152,
++    "build": 1155,
+     "homepage": "http://www.onlyoffice.com",
+     "private": true,
+     "main": {
+diff --git a/build/presentationeditor.json b/build/presentationeditor.json
+index 42500bd157..1a309d9a69 100644
+--- a/build/presentationeditor.json
++++ b/build/presentationeditor.json
+@@ -1,7 +1,7 @@
+ {
+     "name": "presentationeditor",
+     "version": "4.3.0",
+-    "build": 790,
++    "build": 793,
+     "homepage": "http://www.onlyoffice.com",
+     "private": true,
+     "main": {
+diff --git a/build/spreadsheeteditor.json b/build/spreadsheeteditor.json
+index fa4cee469f..a627cd2af7 100644
+--- a/build/spreadsheeteditor.json
++++ b/build/spreadsheeteditor.json
+@@ -1,7 +1,7 @@
+ {
+     "name": "spreadsheeteditor",
+     "version": "4.3.0",
+-    "build": 903,
++    "build": 906,
+     "homepage": "http://www.onlyoffice.com",
+     "private": true,
+     "main": {
+@@ -103,7 +103,7 @@
+                 }
+             },
+             "postload": {
+-                "options":{
++                "options": {
+                     "baseUrl": "../apps/",
+                     "optimize": "none",
+                     "name": "../apps/spreadsheeteditor/main/app_pack.js",
+diff --git a/build/visioeditor.json b/build/visioeditor.json
+index 5ab0e63af7..1c63872da8 100644
+--- a/build/visioeditor.json
++++ b/build/visioeditor.json
+@@ -1,7 +1,7 @@
+ {
+     "name": "visioeditor",
+     "version": "4.3.0",
+-    "build": 791,
++    "build": 794,
+     "homepage": "http://www.onlyoffice.com",
+     "private": true,
+     "main": {

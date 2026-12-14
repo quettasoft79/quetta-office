@@ -1,0 +1,17 @@
+{
+    "provider": "sharepoint",
+    "name": "SharePoint",
+    "entryPage": "http://127.0.0.1:47321/cloud/sharepoint/",
+    "editorPage": "regex:^quetta-cloud-never$",
+    "order": 8,
+    "icons": {
+        "themeLight": {
+            "connectionsList": "./assets/listicon.svg",
+            "buttonLogo": "./assets/buttonlogo.svg"
+        },
+        "themeDark": {
+            "connectionsList": "./assets/listicon_dark.svg",
+            "buttonLogo": "./assets/buttonlogo_dark.svg"
+        }
+    }
+}

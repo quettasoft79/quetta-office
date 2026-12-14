@@ -1,0 +1,10 @@
+/work/
+/dist/
+__pycache__/
+.DS_Store
+.env*
+*.p12
+*.pem
+*.key
+*.pfx
+*.log

@@ -1,0 +1,478 @@
+diff --git a/macos/ONLYOFFICE/AppDelegate.mm b/macos/ONLYOFFICE/AppDelegate.mm
+index 0e1e5250f..0d815415a 100644
+--- a/macos/ONLYOFFICE/AppDelegate.mm
++++ b/macos/ONLYOFFICE/AppDelegate.mm
+@@ -65,6 +65,10 @@
+ #import "NSDictionary+Extensions.h"
+ #import "PureLayout.h"
+ #import "ascprinter.h"
++#include <arpa/inet.h>
++#include <netinet/in.h>
++#include <sys/socket.h>
++#include <unistd.h>
+ 
+ #ifndef _MAS
+     #import "PFMoveApplication.h"
+@@ -74,6 +78,8 @@ @interface AppDelegate () {
+     ASCPrinterContext * m_pContext;
+     NSTimer *dropTimer;
+     NSPoint lastCursorPos;
++    NSTask *cloudService;
++    NSPipe *cloudServiceLifeline;
+ }
+ @property (weak) IBOutlet NSMenuItem *updateMenuItem;
+ @property (weak) IBOutlet NSMenuItem *eulaMenuItem;
+@@ -84,9 +90,67 @@ @interface AppDelegate () {
+ 
+ @implementation AppDelegate
+ 
++static const int kQuettaCloudPort = 47321;
++
++static BOOL quettaCloudPortInUse() {
++    int fd = socket(AF_INET, SOCK_STREAM, 0);
++    if (fd < 0)
++        return NO;
++    struct sockaddr_in addr = {};
++    addr.sin_family = AF_INET;
++    addr.sin_port = htons(kQuettaCloudPort);
++    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
++    BOOL used = connect(fd, (struct sockaddr *)&addr, sizeof(addr)) == 0;
++    close(fd);
++    return used;
++}
++
++// The MinIO / SharePoint cloud entries are served by the bundled bridge on 127.0.0.1:47321.
++// It lives and dies with the app; a bridge already listening there (a LaunchAgent, another
++// copy of the app) is left alone.
++- (void)startQuettaCloudService {
++    NSString *root = [[NSBundle mainBundle] pathForResource:@"quetta-cloud" ofType:nil];
++    NSString *node = [root stringByAppendingPathComponent:@"node"];
++    NSString *script = [root stringByAppendingPathComponent:@"server/quetta-office-mcp.mjs"];
++    NSFileManager *fm = [NSFileManager defaultManager];
++    if (!root || ![fm isExecutableFileAtPath:node] || ![fm fileExistsAtPath:script] || quettaCloudPortInUse())
++        return;
++
++    NSString *logDir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Logs/Quetta Office"];
++    [fm createDirectoryAtPath:logDir withIntermediateDirectories:YES attributes:nil error:nil];
++    NSString *logPath = [logDir stringByAppendingPathComponent:@"cloud.log"];
++    [fm createFileAtPath:logPath contents:nil attributes:nil];
++    NSFileHandle *log = [NSFileHandle fileHandleForWritingAtPath:logPath];
++
++    NSMutableDictionary *env = [[[NSProcessInfo processInfo] environment] mutableCopy];
++    env[@"QUETTA_OFFICE_BUNDLE_ID"] = [[NSBundle mainBundle] bundleIdentifier];
++    // The bridge exits when this pipe closes, so it also goes away when the app crashes or is
++    // force-quit and applicationWillTerminate never runs.
++    env[@"QUETTA_OFFICE_STOP_WITH_PARENT"] = @"1";
++    NSPipe *lifeline = [NSPipe pipe];
++
++    NSTask *task = [[NSTask alloc] init];
++    task.launchPath = node;
++    task.arguments = @[script, @"serve"];
++    task.environment = env;
++    task.currentDirectoryPath = root;
++    task.standardInput = lifeline;
++    if (log) {
++        task.standardOutput = log;
++        task.standardError = log;
++    }
++    @try {
++        [task launch];
++        cloudService = task;
++        cloudServiceLifeline = lifeline;
++    } @catch (NSException *e) {
++        NSLog(@"Quetta cloud service did not start: %@", e.reason);
++    }
++}
++
+ - (void)applicationDidFinishLaunching:(NSNotification *)aNotification {
+     // Insert code here to initialize your application
+-    
++
+     if (@available(macOS 10.12, *)) {
+         [NSWindow setAllowsAutomaticWindowTabbing:NO];
+     }
+@@ -98,6 +162,8 @@ - (void)applicationDidFinishLaunching:(NSNotification *)aNotification {
+ #ifndef _MAS
+     PFMoveToApplicationsFolderIfNecessary();
+ #endif
++
++    [self startQuettaCloudService];
+     
+     // Remove 'Start Dictation' and 'Special Characters' from menu
+     [[NSUserDefaults standardUserDefaults] setBool:YES forKey:@"NSDisabledDictationMenuItem"];
+@@ -326,6 +392,9 @@ -(NSMenu *)applicationDockMenu:(NSApplication *)sender {
+ - (void)applicationWillTerminate:(NSNotification *)aNotification {
+     // Insert code here to tear down your application
+ 
++    if (cloudService && cloudService.isRunning)
++        [cloudService terminate];
++
+ #ifdef _PRODUCT_ONLYOFFICE
+     [[AnalyticsHelper sharedInstance] handleApplicationWillClose];
+     [[NSUserDefaults standardUserDefaults] synchronize];
+diff --git a/macos/ONLYOFFICE/Code/Controllers/DocumentSignature/ASCDocumentSignatureStepController.mm b/macos/ONLYOFFICE/Code/Controllers/DocumentSignature/ASCDocumentSignatureStepController.mm
+index 99ef4ad09..17af1a68f 100644
+--- a/macos/ONLYOFFICE/Code/Controllers/DocumentSignature/ASCDocumentSignatureStepController.mm
++++ b/macos/ONLYOFFICE/Code/Controllers/DocumentSignature/ASCDocumentSignatureStepController.mm
+@@ -117,7 +117,7 @@ - (BOOL)checkSignature {
+     switch (nCertValue) {
+         case OPEN_SSL_WARNING_ERR: {
+             [self showErrorWithTitle:NSLocalizedString(@"Cannot open file of Digital Signature", nil)
+-                            subtitle:NSLocalizedString(@"ONLYOFFICE can not open the Digital Signature file. Try opening another file.", nil)];
++                            subtitle:NSLocalizedString(@"Quetta Office can not open the Digital Signature file. Try opening another file.", nil)];
+             break;
+         }
+         case OPEN_SSL_WARNING_PASS: {
+@@ -156,7 +156,7 @@ - (BOOL)checkPrivateKey {
+     switch (nCertValue) {
+         case OPEN_SSL_WARNING_ERR: {
+             [self showErrorWithTitle:NSLocalizedString(@"Cannot open file of Private Key", nil)
+-                            subtitle:NSLocalizedString(@"ONLYOFFICE can not open the Private Key. Try opening another file.", nil)];
++                            subtitle:NSLocalizedString(@"Quetta Office can not open the Private Key. Try opening another file.", nil)];
+             break;
+         }
+         case OPEN_SSL_WARNING_PASS: {
+diff --git a/macos/ONLYOFFICE/Code/Utils/ASCConstants.m b/macos/ONLYOFFICE/Code/Utils/ASCConstants.m
+index 639569260..25f857638 100644
+--- a/macos/ONLYOFFICE/Code/Utils/ASCConstants.m
++++ b/macos/ONLYOFFICE/Code/Utils/ASCConstants.m
+@@ -249,16 +249,26 @@ + (NSDictionary *)ascFormatsInfo {
+                      @"description" : NSLocalizedString(@"FictionBook File", nil),
+                      @"extension"   : @"fb2"
+              },
++             // 2026-12-10: the editor core offers HWP/HWPX as save formats; formats missing
++             // from this table are dropped from the save panel, so Hangul files could not be saved.
++             @(AVS_OFFICESTUDIO_FILE_DOCUMENT_HWP): @{
++                     @"description" : NSLocalizedString(@"Hangul Document (HWP)", nil),
++                     @"extension"   : @"hwp"
++             },
++             @(AVS_OFFICESTUDIO_FILE_DOCUMENT_HWPX): @{
++                     @"description" : NSLocalizedString(@"Hangul Document (HWPX)", nil),
++                     @"extension"   : @"hwpx"
++             },
+              @(AVS_OFFICESTUDIO_FILE_DOCUMENT_DOCXF): @{
+-                     @"description" : NSLocalizedString(@"ONLYOFFICE Document Form Template", nil),
++                     @"description" : NSLocalizedString(@"Quetta Office Document Form Template", nil),
+                      @"extension"   : @"docxf"
+              },
+              @(AVS_OFFICESTUDIO_FILE_DOCUMENT_OFORM): @{
+-                     @"description" : NSLocalizedString(@"ONLYOFFICE Fillable Online Form", nil),
++                     @"description" : NSLocalizedString(@"Quetta Office Fillable Online Form", nil),
+                      @"extension"   : @"oform"
+              },
+              @(AVS_OFFICESTUDIO_FILE_DOCUMENT_OFORM_PDF): @{
+-                     @"description" : NSLocalizedString(@"ONLYOFFICE Form Document", nil),
++                     @"description" : NSLocalizedString(@"Quetta Office Form Document", nil),
+                      @"extension"   : @"pdf"
+              },
+              @(AVS_OFFICESTUDIO_FILE_IMAGE_PNG): @{
+diff --git a/macos/ONLYOFFICE/Resources/ONLYOFFICE-arm/Info.plist b/macos/ONLYOFFICE/Resources/ONLYOFFICE-arm/Info.plist
+index dd94ec347..8ab4b12e9 100644
+--- a/macos/ONLYOFFICE/Resources/ONLYOFFICE-arm/Info.plist
++++ b/macos/ONLYOFFICE/Resources/ONLYOFFICE-arm/Info.plist
+@@ -2,6 +2,8 @@
+ <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+ <plist version="1.0">
+ <dict>
++	<key>ASCBundleBuildNumber</key>
++	<string>0</string>
+ 	<key>CFBundleDevelopmentRegion</key>
+ 	<string>en</string>
+ 	<key>CFBundleDocumentTypes</key>
+@@ -497,10 +499,10 @@
+ 			<array>
+ 				<string>xlsm</string>
+ 			</array>
+-			<key>CFBundleTypeName</key>
+-			<string>Microsoft Excel Workbook with macro enabled (.xlsm)</string>
+ 			<key>CFBundleTypeIconFile</key>
+ 			<string>file-xlsm</string>
++			<key>CFBundleTypeName</key>
++			<string>Microsoft Excel Workbook with macro enabled (.xlsm)</string>
+ 			<key>CFBundleTypeRole</key>
+ 			<string>Editor</string>
+ 		</dict>
+@@ -509,10 +511,10 @@
+ 			<array>
+ 				<string>xlsb</string>
+ 			</array>
+-			<key>CFBundleTypeName</key>
+-			<string>Microsoft Excel binary workbook (.xlsb)</string>
+ 			<key>CFBundleTypeIconFile</key>
+ 			<string>file-xlsb</string>
++			<key>CFBundleTypeName</key>
++			<string>Microsoft Excel binary workbook (.xlsb)</string>
+ 			<key>CFBundleTypeRole</key>
+ 			<string>Editor</string>
+ 		</dict>
+@@ -638,7 +640,7 @@
+ 	<key>CFBundleInfoDictionaryVersion</key>
+ 	<string>6.0</string>
+ 	<key>CFBundleName</key>
+-	<string>$(PRODUCT_NAME)</string>
++	<string>Quetta Office</string>
+ 	<key>CFBundlePackageType</key>
+ 	<string>APPL</string>
+ 	<key>CFBundleShortVersionString</key>
+@@ -658,8 +660,6 @@
+ 	</array>
+ 	<key>CFBundleVersion</key>
+ 	<string>537</string>
+-	<key>ASCBundleBuildNumber</key>
+-	<string>0</string>
+ 	<key>LSApplicationCategoryType</key>
+ 	<string>public.app-category.productivity</string>
+ 	<key>LSMinimumSystemVersion</key>
+@@ -684,9 +684,9 @@
+ 	<key>NSPrincipalClass</key>
+ 	<string>NSApplication</string>
+ 	<key>SUFeedURL</key>
+-	<string>https://download.onlyoffice.com/install/desktop/editors/mac/arm/onlyoffice.xml</string>
++	<string>https://quetta-soft.com/desktop/mac/arm/quetta.xml</string>
+ 	<key>SUPublicEDKey</key>
+-	<string>N2LfKoNN6LkD5qNMjt+lEh6LYrQMEFNCEXQ3Kk6nTlM=</string>
++	<string>A5VLmI8WiX+wRlfLlEi+K79f4vqwtDenJLzwebNSSws=</string>
+ 	<key>SUScheduledCheckInterval</key>
+ 	<integer>86400</integer>
+ 	<key>UIDesignRequiresCompatibility</key>
+diff --git a/macos/ONLYOFFICE/Resources/ONLYOFFICE-v8/Info.plist b/macos/ONLYOFFICE/Resources/ONLYOFFICE-v8/Info.plist
+index fe0a28532..6dd46a694 100644
+--- a/macos/ONLYOFFICE/Resources/ONLYOFFICE-v8/Info.plist
++++ b/macos/ONLYOFFICE/Resources/ONLYOFFICE-v8/Info.plist
+@@ -2,6 +2,8 @@
+ <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+ <plist version="1.0">
+ <dict>
++	<key>ASCBundleBuildNumber</key>
++	<string>0</string>
+ 	<key>CFBundleDevelopmentRegion</key>
+ 	<string>en</string>
+ 	<key>CFBundleDocumentTypes</key>
+@@ -501,10 +503,10 @@
+ 			<array>
+ 				<string>xlsm</string>
+ 			</array>
+-			<key>CFBundleTypeName</key>
+-			<string>Microsoft Excel Workbook with macro enabled (.xlsm)</string>
+ 			<key>CFBundleTypeIconFile</key>
+ 			<string>file-xlsm</string>
++			<key>CFBundleTypeName</key>
++			<string>Microsoft Excel Workbook with macro enabled (.xlsm)</string>
+ 			<key>CFBundleTypeRole</key>
+ 			<string>Editor</string>
+ 		</dict>
+@@ -513,10 +515,10 @@
+ 			<array>
+ 				<string>xlsb</string>
+ 			</array>
+-			<key>CFBundleTypeName</key>
+-			<string>Microsoft Excel binary workbook (.xlsb)</string>
+ 			<key>CFBundleTypeIconFile</key>
+ 			<string>file-xlsb</string>
++			<key>CFBundleTypeName</key>
++			<string>Microsoft Excel binary workbook (.xlsb)</string>
+ 			<key>CFBundleTypeRole</key>
+ 			<string>Editor</string>
+ 		</dict>
+@@ -642,13 +644,11 @@
+ 	<key>CFBundleInfoDictionaryVersion</key>
+ 	<string>6.0</string>
+ 	<key>CFBundleName</key>
+-	<string>$(PRODUCT_NAME)</string>
++	<string>Quetta Office</string>
+ 	<key>CFBundlePackageType</key>
+ 	<string>APPL</string>
+ 	<key>CFBundleShortVersionString</key>
+ 	<string>7.3</string>
+-	<key>ASCBundleBuildNumber</key>
+-	<string>0</string>
+ 	<key>CFBundleSignature</key>
+ 	<string>????</string>
+ 	<key>CFBundleURLTypes</key>
+@@ -688,9 +688,9 @@
+ 	<key>NSPrincipalClass</key>
+ 	<string>NSApplication</string>
+ 	<key>SUFeedURL</key>
+-	<string>https://download.onlyoffice.com/install/desktop/editors/mac/v8/onlyoffice.xml</string>
++	<string>https://quetta-soft.com/desktop/mac/arm/quetta.xml</string>
+ 	<key>SUPublicEDKey</key>
+-	<string>N2LfKoNN6LkD5qNMjt+lEh6LYrQMEFNCEXQ3Kk6nTlM=</string>
++	<string>A5VLmI8WiX+wRlfLlEi+K79f4vqwtDenJLzwebNSSws=</string>
+ 	<key>SUScheduledCheckInterval</key>
+ 	<integer>86400</integer>
+ </dict>
+diff --git a/macos/ONLYOFFICE/Resources/ONLYOFFICE-x86_64/Info.plist b/macos/ONLYOFFICE/Resources/ONLYOFFICE-x86_64/Info.plist
+index 0ba0146c0..d46e5439d 100644
+--- a/macos/ONLYOFFICE/Resources/ONLYOFFICE-x86_64/Info.plist
++++ b/macos/ONLYOFFICE/Resources/ONLYOFFICE-x86_64/Info.plist
+@@ -2,6 +2,8 @@
+ <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+ <plist version="1.0">
+ <dict>
++	<key>ASCBundleBuildNumber</key>
++	<string>0</string>
+ 	<key>CFBundleDevelopmentRegion</key>
+ 	<string>en</string>
+ 	<key>CFBundleDocumentTypes</key>
+@@ -497,10 +499,10 @@
+ 			<array>
+ 				<string>xlsm</string>
+ 			</array>
+-			<key>CFBundleTypeName</key>
+-			<string>Microsoft Excel Workbook with macro enabled (.xlsm)</string>
+ 			<key>CFBundleTypeIconFile</key>
+ 			<string>file-xlsm</string>
++			<key>CFBundleTypeName</key>
++			<string>Microsoft Excel Workbook with macro enabled (.xlsm)</string>
+ 			<key>CFBundleTypeRole</key>
+ 			<string>Editor</string>
+ 		</dict>
+@@ -509,10 +511,10 @@
+ 			<array>
+ 				<string>xlsb</string>
+ 			</array>
+-			<key>CFBundleTypeName</key>
+-			<string>Microsoft Excel binary workbook (.xlsb)</string>
+ 			<key>CFBundleTypeIconFile</key>
+ 			<string>file-xlsb</string>
++			<key>CFBundleTypeName</key>
++			<string>Microsoft Excel binary workbook (.xlsb)</string>
+ 			<key>CFBundleTypeRole</key>
+ 			<string>Editor</string>
+ 		</dict>
+@@ -638,7 +640,7 @@
+ 	<key>CFBundleInfoDictionaryVersion</key>
+ 	<string>6.0</string>
+ 	<key>CFBundleName</key>
+-	<string>$(PRODUCT_NAME)</string>
++	<string>Quetta Office</string>
+ 	<key>CFBundlePackageType</key>
+ 	<string>APPL</string>
+ 	<key>CFBundleShortVersionString</key>
+@@ -658,8 +660,6 @@
+ 	</array>
+ 	<key>CFBundleVersion</key>
+ 	<string>537</string>
+-	<key>ASCBundleBuildNumber</key>
+-	<string>0</string>
+ 	<key>LSApplicationCategoryType</key>
+ 	<string>public.app-category.productivity</string>
+ 	<key>LSMinimumSystemVersion</key>
+@@ -684,9 +684,9 @@
+ 	<key>NSPrincipalClass</key>
+ 	<string>NSApplication</string>
+ 	<key>SUFeedURL</key>
+-	<string>https://download.onlyoffice.com/install/desktop/editors/mac/x86_64/onlyoffice.xml</string>
++	<string>https://quetta-soft.com/desktop/mac/arm/quetta.xml</string>
+ 	<key>SUPublicEDKey</key>
+-	<string>N2LfKoNN6LkD5qNMjt+lEh6LYrQMEFNCEXQ3Kk6nTlM=</string>
++	<string>A5VLmI8WiX+wRlfLlEi+K79f4vqwtDenJLzwebNSSws=</string>
+ 	<key>SUScheduledCheckInterval</key>
+ 	<integer>86400</integer>
+ </dict>
+diff --git a/macos/ONLYOFFICE/ko-KR.lproj/Localizable.strings b/macos/ONLYOFFICE/ko-KR.lproj/Localizable.strings
+index da1ace4f7..0395e94d8 100644
+--- a/macos/ONLYOFFICE/ko-KR.lproj/Localizable.strings
++++ b/macos/ONLYOFFICE/ko-KR.lproj/Localizable.strings
+@@ -211,3 +211,9 @@
+ /* No comment provided by engineer. */
+ "Your subscription is about to expire\n(%d days left).\n\nWe have a special offer for you." = "정액제가 곧 만료됩니다\n(%d일 남았습니다).\n\n고객님을 위해 스페셜 오퍼를 준비했습니다.";
+ 
++
++/* 2026-12-10 save panel formats for Hangul documents */
++"Hangul Document (HWP)" = "한글 문서 (HWP)";
++
++/* 2026-12-10 save panel formats for Hangul documents */
++"Hangul Document (HWPX)" = "한글 문서 (HWPX)";
+diff --git a/win-linux/src/components/cfiledialog.cpp b/win-linux/src/components/cfiledialog.cpp
+index b5e2ecec3..a4daf1f54 100644
+--- a/win-linux/src/components/cfiledialog.cpp
++++ b/win-linux/src/components/cfiledialog.cpp
+@@ -85,6 +85,10 @@ CFileDialogWrapper::CFileDialogWrapper(QWidget * parent) : QObject(parent)
+ 	m_mapFilters[AVS_OFFICESTUDIO_FILE_DOCUMENT_OFORM_PDF]   = tr("ONLYOFFICE Form Document (*.pdf)");
+ 	m_mapFilters[AVS_OFFICESTUDIO_FILE_DOCUMENT_DOCXF]       = tr("DOCXF Document (*.docxf)");
+     m_mapFilters[AVS_OFFICESTUDIO_FILE_DOCUMENT_MD]          = tr("Markdown File (*.md)");
++    // 2026-12-10: the editor core offers HWP/HWPX as save formats; a format missing here
++    // becomes an empty filter, so the save dialog could not write Hangul files.
++    m_mapFilters[AVS_OFFICESTUDIO_FILE_DOCUMENT_HWP]         = tr("HWP Document (*.hwp)");
++    m_mapFilters[AVS_OFFICESTUDIO_FILE_DOCUMENT_HWPX]        = tr("HWPX Document (*.hwpx)");
+ 
+     m_mapFilters[AVS_OFFICESTUDIO_FILE_PRESENTATION_PPTX]   = tr("PPTX File (*.pptx)");
+     m_mapFilters[AVS_OFFICESTUDIO_FILE_PRESENTATION_PPT]    = tr("PPT File (*.ppt)");
+diff --git a/win-linux/src/main.cpp b/win-linux/src/main.cpp
+index 9e8fd7c0c..51d7a423f 100644
+--- a/win-linux/src/main.cpp
++++ b/win-linux/src/main.cpp
+@@ -50,6 +50,51 @@
+ #include "chelp.h"
+ #include "common/File.h"
+ #include <QStyleFactory>
++#include <QProcess>
++#include <QProcessEnvironment>
++#include <QDir>
++#include <QStandardPaths>
++#include <QFileInfo>
++#ifdef _WIN32
++# include <windows.h>
++#endif
++
++// The MinIO / SharePoint cloud entries are served by the bundled bridge on 127.0.0.1:47321.
++// It runs with the primary instance and reads its stdin pipe: when this process ends for any
++// reason the pipe closes and the bridge stops. If another bridge already serves the cloud port,
++// the new one exits by itself (QUETTA_OFFICE_STOP_WITH_PARENT).
++static QProcess * startQuettaCloudService()
++{
++    const QString root = QCoreApplication::applicationDirPath() + "/quetta-cloud";
++#ifdef _WIN32
++    const QString node = root + "/node.exe";
++#else
++    const QString node = root + "/node";
++#endif
++    const QString script = root + "/server/quetta-office-mcp.mjs";
++    if ( !QFileInfo::exists(node) || !QFileInfo::exists(script) )
++        return nullptr;
++
++    QProcess * proc = new QProcess;
++    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
++    env.insert("QUETTA_OFFICE_STOP_WITH_PARENT", "1");
++    proc->setProcessEnvironment(env);
++    proc->setWorkingDirectory(root);
++    // Per-user cache folder, not the temp dir: on Linux /tmp is shared and a planted symlink
++    // would redirect the log.
++    const QString log_dir = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/quetta-office";
++    QDir().mkpath(log_dir);
++    proc->setStandardOutputFile(log_dir + "/cloud.log", QIODevice::Append);
++    proc->setStandardErrorFile(log_dir + "/cloud.log", QIODevice::Append);
++#ifdef _WIN32
++    // node.exe is a console program; without this a console window opens next to the app.
++    proc->setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments * args) {
++        args->flags |= CREATE_NO_WINDOW;
++    });
++#endif
++    proc->start(node, QStringList() << script << "serve");
++    return proc;
++}
+ 
+ 
+ int main( int argc, char *argv[] )
+@@ -187,6 +232,7 @@ int main( int argc, char *argv[] )
+      * cmd argument --keeplang:en also keep the language for next sessions
+     */
+     CLangater::init();
++    QProcess * cloud_service = startQuettaCloudService();
+     AscAppManager::initializeApp();
+     AscAppManager::startApp();
+     AscAppManager::getInstance().StartSpellChecker();
+@@ -199,6 +245,12 @@ int main( int argc, char *argv[] )
+         exit_code = app.exec();
+ 
+     AscAppManager::getInstance().CloseApplication();
++    if ( cloud_service ) {
++        cloud_service->closeWriteChannel();
++        if ( !cloud_service->waitForFinished(3000) )
++            cloud_service->kill();
++        delete cloud_service;
++    }
+     delete application_cef;
+     return exit_code;
+ }

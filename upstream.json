@@ -1,0 +1,51 @@
+{
+  "core": {
+    "url": "https://github.com/ONLYOFFICE/core.git",
+    "commit": "3250a848ee4ef20c2fb8c38dc86350ec579124b8",
+    "patch": "core.patch"
+  },
+  "core-fonts": {
+    "url": "https://github.com/ONLYOFFICE/core-fonts.git",
+    "commit": "7030c6681fb5bbed560675cb42422f91df15d5c9"
+  },
+  "desktop-apps": {
+    "url": "https://github.com/ONLYOFFICE/desktop-apps.git",
+    "commit": "8f452c7f703b795dcc09012ba6517df4ca47f9bc",
+    "patch": "desktop-apps.patch"
+  },
+  "desktop-sdk": {
+    "url": "https://github.com/ONLYOFFICE/desktop-sdk.git",
+    "commit": "2f16486ade20ad7deff17968a8845f955089fa57",
+    "patch": "desktop-sdk.patch"
+  },
+  "dictionaries": {
+    "url": "https://github.com/ONLYOFFICE/dictionaries.git",
+    "commit": "d3223bbb777883db66ac3cd249f71c6ebdc992c7"
+  },
+  "document-templates": {
+    "url": "https://github.com/ONLYOFFICE/document-templates.git",
+    "commit": "71430c9f183489e8912f54f9dc859e369cf0dfb4"
+  },
+  "sdkjs": {
+    "url": "https://github.com/ONLYOFFICE/sdkjs.git",
+    "commit": "72b0421c0bbf9d01eed9cf14834ae47eb2df1b50",
+    "patch": "sdkjs.patch"
+  },
+  "sdkjs-forms": {
+    "url": "https://github.com/ONLYOFFICE/sdkjs-forms.git",
+    "commit": "a16e9872b3dd71dc81805a611117ecb07b03801f"
+  },
+  "web-apps": {
+    "url": "https://github.com/ONLYOFFICE/web-apps.git",
+    "commit": "9c0ca538c3b211052347df09d2a4d6781f023403",
+    "patch": "web-apps.patch"
+  },
+  "build_tools": {
+    "url": "https://github.com/ONLYOFFICE/build_tools.git",
+    "commit": "a9f9895b172b09595abcafe85d56fab163f9ecb7"
+  },
+  "onlyoffice.github.io": {
+    "url": "https://github.com/ONLYOFFICE/onlyoffice.github.io.git",
+    "commit": "40e65a2f34f3951b6c7a5472bc340ad7f3f45023"
+  }
+}
