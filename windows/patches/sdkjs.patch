@@ -1,0 +1,94 @@
+diff --git a/common/commonDefines.js b/common/commonDefines.js
+index 9580d4e9de..391dc2e68c 100644
+--- a/common/commonDefines.js
++++ b/common/commonDefines.js
+@@ -494,6 +494,9 @@ window.AscCommon.g_cIsBeta = "false";
+ 		DOCX_PACKAGE  : 0x0054,
+ 		OFORM  : 0x0055,
+ 		DOCXF  : 0x0056,
++		HWP  : 0x0059,
++		HWPX : 0x005a,
++		HWPML : 0x005b,
+ 		MD   : 0x005c,
+ 		DOCY : 0x1001,
+ 		CANVAS_WORD : 0x2001,
+diff --git a/word/Editor/Paragraph/RunContent/Text.js b/word/Editor/Paragraph/RunContent/Text.js
+index 446fe013ca..8276aa4d5c 100644
+--- a/word/Editor/Paragraph/RunContent/Text.js
++++ b/word/Editor/Paragraph/RunContent/Text.js
+@@ -476,10 +476,17 @@
+ 	{
+ 		return this.IsDigit();
+ 	};
+-	CRunText.prototype.IsSpaceAfter = function(fontHint)
++	CRunText.prototype.IsSpaceAfter = function(fontHint, isCharacterLevelBreak)
+ 	{
+ 		return ((this.Flags & FLAGS_SPACEAFTER)
+-			|| (AscWord.fonthint_EastAsia === fontHint && AscCommon.isAmbiguousCharacter(this.Value)));
++			|| (AscWord.fonthint_EastAsia === fontHint && AscCommon.isAmbiguousCharacter(this.Value))
++			// Hangul is deliberately not a break opportunity by default, but a paragraph can
++			// ask for character-level breaking (w:wordWrap), which is what HWP records per
++			// paragraph as korBrk and what Hancom renders.
++			|| (isCharacterLevelBreak
++				&& AscCommon.isHangul(this.Value)
++				&& this.CanBeAtEndOfLine()
++				&& !AscCommon.isEastAsianPunctuation(this.Value)));
+ 	};
+ 	CRunText.prototype.IsSpaceBefore = function(fontHint)
+ 	{
+diff --git a/word/Editor/Paragraph_Recalculate.js b/word/Editor/Paragraph_Recalculate.js
+index 028d764a65..241d19b732 100644
+--- a/word/Editor/Paragraph_Recalculate.js
++++ b/word/Editor/Paragraph_Recalculate.js
+@@ -4281,6 +4281,10 @@ CParagraphRecalculateStateWrap.prototype.IsNeedShapeFirstWord = function(nCurLin
+ 		&& arrLines.length > nCurLine
+ 		&& arrLines[nCurLine - 1].Info & paralineinfo_LongWord);
+ };
++CParagraphRecalculateStateWrap.prototype.isCharacterLevelBreak = function()
++{
++	return (this.Paragraph && true === this.Paragraph.WordWrap);
++};
+ CParagraphRecalculateStateWrap.prototype.IsLastElementInWord = function(oRun, nPos)
+ {
+ 	let oItem = oRun.GetElement(nPos)
+diff --git a/word/Editor/Run.js b/word/Editor/Run.js
+index a86cd77f57..7df0b991ad 100644
+--- a/word/Editor/Run.js
++++ b/word/Editor/Run.js
+@@ -3867,7 +3867,7 @@ ParaRun.prototype.Recalculate_Range = function(PRS, ParaPr, Depth)
+ 					let isLigature  = Item.IsLigature();
+ 					let GraphemeLen = isLigature ? Item.GetLigatureWidth() : LetterLen;
+ 					
+-					let isBreakAfter = Item.IsSpaceAfter(textPr.RFonts.Hint);
++					let isBreakAfter = Item.IsSpaceAfter(textPr.RFonts.Hint, PRS.isCharacterLevelBreak());
+ 
+ 					if (FirstItemOnLine
+ 						&& (X + SpaceLen + WordLen + GraphemeLen > XEnd
+diff --git a/word/Editor/Serialize2.js b/word/Editor/Serialize2.js
+index d67bec0d16..9e73a7681f 100644
+--- a/word/Editor/Serialize2.js
++++ b/word/Editor/Serialize2.js
+@@ -288,7 +288,8 @@ var c_oSerProp_pPrType = {
+ 	SnapToGrid: 46,
+ 	Bidi: 47,
+ 	Spacing_AfterLines: 48,
+-	Spacing_BeforeLines: 49
++	Spacing_BeforeLines: 49,
++	WordWrap: 50
+ };
+ var c_oSerProp_rPrType = {
+     Bold:0,
+@@ -9329,6 +9330,13 @@ function Binary_pPrReader(doc, oReadResult, stream)
+             case c_oSerProp_pPrType.WidowControl:
+ 				pPr.WidowControl = this.stream.GetBool();
+                 break;
++            case c_oSerProp_pPrType.WordWrap:
++			{
++				var bWordWrap = this.stream.GetBool();
++				if (this.paragraph)
++					this.paragraph.WordWrap = bWordWrap;
++                break;
++			}
+             case c_oSerProp_pPrType.Tab:
+                 pPr.Tabs = new CParaTabs();
+                 res = this.bcr.Read2(length, function(t, l){

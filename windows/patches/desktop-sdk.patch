@@ -1,0 +1,33 @@
+diff --git a/ChromiumBasedEditors/lib/src/cefview.cpp b/ChromiumBasedEditors/lib/src/cefview.cpp
+index 2a981e22..4185225f 100644
+--- a/ChromiumBasedEditors/lib/src/cefview.cpp
++++ b/ChromiumBasedEditors/lib/src/cefview.cpp
+@@ -1578,6 +1578,16 @@ public:
+ 				break;
+ 			}
+ 
++			// HWP/HWPX are writable, so a Hangul document saves in place instead of
++			// being pushed through "save as docx". The format the file was opened in
++			// goes first, which is also what the save-as dialog defaults to.
++			bool bIsHwp  = (AVS_OFFICESTUDIO_FILE_DOCUMENT_HWP  == m_oLocalInfo.m_oInfo.m_nCurrentFileFormat);
++			bool bIsHwpx = (AVS_OFFICESTUDIO_FILE_DOCUMENT_HWPX == m_oLocalInfo.m_oInfo.m_nCurrentFileFormat);
++			if (bIsHwp)
++				arFormats.push_back(AVS_OFFICESTUDIO_FILE_DOCUMENT_HWP);
++			else if (bIsHwpx)
++				arFormats.push_back(AVS_OFFICESTUDIO_FILE_DOCUMENT_HWPX);
++
+ #ifndef DISABLE_OFORM_SUPPORT
+ 			//arFormats.push_back(AVS_OFFICESTUDIO_FILE_DOCUMENT_DOCXF);
+ 			//arFormats.push_back(AVS_OFFICESTUDIO_FILE_DOCUMENT_OFORM);
+@@ -1599,6 +1609,11 @@ public:
+ 			if (!bEncryption)
+ 			{
+ 				arFormats.push_back(AVS_OFFICESTUDIO_FILE_DOCUMENT_DOTX);
++
++				if (!bIsHwp)
++					arFormats.push_back(AVS_OFFICESTUDIO_FILE_DOCUMENT_HWP);
++				if (!bIsHwpx)
++					arFormats.push_back(AVS_OFFICESTUDIO_FILE_DOCUMENT_HWPX);
+ 			}
+ 
+ 			arFormats.push_back(AVS_OFFICESTUDIO_FILE_DOCUMENT_ODT);

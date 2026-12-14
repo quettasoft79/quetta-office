@@ -1,0 +1,41 @@
+diff --git a/scripts/core_common/modules/harfbuzz.py b/scripts/core_common/modules/harfbuzz.py
+index 7ebe3a4..931ecbe 100755
+--- a/scripts/core_common/modules/harfbuzz.py
++++ b/scripts/core_common/modules/harfbuzz.py
+@@ -7,7 +7,7 @@ import os
+ 
+ def make():
+   print("[fetch & build]: harfbuzz")
+-  base.cmd_in_dir(base.get_script_dir() + "/../../core/Common/3dParty/harfbuzz", "./make.py")
++  base.cmd_in_dir(base.get_script_dir() + "/../../core/Common/3dParty/harfbuzz", "python", ["./make.py"])
+   return
+ 
+ if __name__ == '__main__':
+diff --git a/scripts/core_common/modules/oo_brotli.py b/scripts/core_common/modules/oo_brotli.py
+index d672885..66eab9e 100644
+--- a/scripts/core_common/modules/oo_brotli.py
++++ b/scripts/core_common/modules/oo_brotli.py
+@@ -7,7 +7,7 @@ import os
+ 
+ def make():
+   print("[fetch & build]: brotli")
+-  base.cmd_in_dir(base.get_script_dir() + "/../../core/Common/3dParty/brotli", "./make.py")
++  base.cmd_in_dir(base.get_script_dir() + "/../../core/Common/3dParty/brotli", "python", ["./make.py"])
+   return
+ 
+ if __name__ == '__main__':
+diff --git a/scripts/core_common/modules/v8_89.py b/scripts/core_common/modules/v8_89.py
+index 4a792bf..b204ed8 100644
+--- a/scripts/core_common/modules/v8_89.py
++++ b/scripts/core_common/modules/v8_89.py
+@@ -168,8 +168,8 @@ def ninja_windows_make(args, is_64=True, is_debug=False, is_arm=False):
+ 
+   win_toolset_wrapper_file = "build/toolchain/win/tool_wrapper.py"
+   win_toolset_wrapper_file_content = base.readFile("build/toolchain/win/tool_wrapper.py")
+-  if (-1 == win_toolset_wrapper_file_content.find("line = line.decode('utf8')")):
+-    base.replaceInFile(win_toolset_wrapper_file, "for line in link.stdout:\n", "for line in link.stdout:\n      line = line.decode('utf8')\n")
++  if (-1 == win_toolset_wrapper_file_content.find("line = line.decode('utf8', 'ignore')")):
++    base.replaceInFile(win_toolset_wrapper_file, "for line in link.stdout:\n", "for line in link.stdout:\n      line = line.decode('utf8', 'ignore')\n")
+ 
+ 
+   base.cmd("ninja", ["-C", directory_out, "v8_wrappers"])
