@@ -82,7 +82,23 @@ Invoke-WebRequest -Uri https://nodejs.org/dist/v26.14.0/win-x64/node.exe -OutFil
 
 Windows 패치는 9.6.6 빌드 작업 폴더에서 추출한 변경을 바탕으로 만들었습니다. 자동 생성 파일과 사내 업데이트 설정을 제외했고 원본 저작권 표기를 보존했습니다. 사전 빌드된 편집기, 서명용 인증서, 운영 서비스의 키는 저장소에 없습니다.
 
-## Microsoft Store용 Windows 패키지
+## Windows x64 네이티브 호스트 9.6.7.0
+
+Microsoft Store에 이름을 예약한 개발판입니다. 아직 설치할 수 없습니다. 기존 EXE판의 자동 업데이트나 설정 이전은 지원하지 않습니다. 문서 편집기를 Win32 창에서 실행하며 기존 커뮤니티판과 기능 범위가 다릅니다.
+
+1. 위 Windows 빌드에서 `python windows/prepare.py work`까지 진행합니다. Visual Studio 2022 Community C++ 도구와 Windows SDK, Python의 Pillow, pefile, python-docx가 필요합니다.
+2. core 작업 트리에 `windows-native/hwp-inline.patch`를 한 번만 적용한 뒤 Windows x64용 HWPFile.dll을 다시 빌드합니다. 같은 변경을 이미 포함한 경우 중복 적용하지 않습니다.
+3. 저장소 루트에서 다음 명령을 실행합니다. 출력 경로는 새 디렉터리여야 합니다. MakeAppx.exe를 PATH에 추가하고 네 개의 PowerShell 변수에는 본인이 예약한 제품의 정보를 사용합니다.
+
+```powershell
+python windows-native/stage.py work windows ..\native-build --hwp work\core\build\lib\win_64\HWPFile.dll
+python windows-native/test_tables.py ..\native-build\stage\converter\x2t.exe
+python windows-native/store_package.py --build ..\native-build --logo brand/assets/q-logo.png --identity "$PackageName" --publisher "$Publisher" --publisher-name "$PublisherDisplayName" --display-name "$ReservedAppName"
+```
+
+빌드 과정에서 Qt 파일과 가져오기 테이블을 검사합니다. 출력물은 Store 제출용 미서명 MSIX입니다. 파일 메뉴에서 Microsoft Store의 다운로드 및 업데이트 화면을 열 수 있습니다. 실제 Store 설치 및 업데이트는 아직 검증하지 못했습니다.
+
+## 이전 Microsoft Store 패키징 예시 (9.6.6.0)
 
 기존 Windows EXE는 미서명 커뮤니티판입니다. 아래 명령은 Store 심사에 제출할 미서명 MSIX를 생성합니다. Store 게시나 서명은 별도 단계입니다.
 

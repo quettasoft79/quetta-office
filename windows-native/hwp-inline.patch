@@ -1,0 +1,48 @@
+--- a/HwpFile/HwpDoc/Conversion/ConversionState.h
++++ b/HwpFile/HwpDoc/Conversion/ConversionState.h
+@@ -57,6 +57,7 @@
+ 	struct TLastNode
+ 	{
+ 		unsigned int m_unParaIndex;
++		bool m_bInlineTable = false;
+ 		enum class ELastNodeType
+ 		{
+ 			Empty,
+@@ -71,6 +72,7 @@
+ 		void Clear()
+ 		{
+ 			m_unParaIndex = 0;
++			m_bInlineTable = false;
+ 			m_eType = ELastNodeType::Empty;
+ 		}
+ 	} m_oLastNode;
+--- a/HwpFile/HwpDoc/Conversion/Converter2OOXML.cpp
++++ b/HwpFile/HwpDoc/Conversion/Converter2OOXML.cpp
+@@ -1265,7 +1265,15 @@
+ 	// from the editor with 31 blank 10pt lines it never had (2026-12-10).
+ 	CloseParagraph(oBuilder, oState);
+ 
+-	if (TConversionState::TLastNode::ELastNodeType::Table == oState.m_oLastNode.m_eType)
++	// Exact zero-height paragraphs are still laid out at the editor's minimum
++	// height. Omit only the synthetic separator between touching inline tables.
++	// Keep real blank paragraphs, floating anchors, breaks and explicit margins.
++	const bool bTouchingInline = oState.m_oLastNode.m_bInlineTable &&
++		pTable->GetTreatAsChar() && !oState.m_bInTable && !oState.m_bInTextBox &&
++		!bSharesLineWithNext && !oState.m_nPendingSpacerTwips &&
++		0 == pTable->GetTopOutMargin() &&
++		TConversionState::EBreakType::None == oState.m_eBreakType;
++	if (TConversionState::TLastNode::ELastNodeType::Table == oState.m_oLastNode.m_eType && !bTouchingInline)
+ 	{
+ 		// OOXML needs a paragraph between two adjacent tables. This one stands in for the
+ 		// HWP paragraph that hosts this table, so give it that paragraph's own properties
+@@ -1484,7 +1492,10 @@
+ 		oState.m_oLastNode.m_eType = TConversionState::TLastNode::ELastNodeType::Paragraph;
+ 	}
+ 	else
++	{
+ 		oState.m_oLastNode.m_eType = TConversionState::TLastNode::ELastNodeType::Table;
++		oState.m_oLastNode.m_bInlineTable = pTable->GetTreatAsChar() && !bSharesLineWithNext && 0 == pTable->GetBottomOutMargin();
++	}
+ }
+ 
+ void CConverter2OOXML::WriteTableProperties(const CCtrlTable* pTable, short shParaShapeID, short shParaStyleID, bool bSharesLineWithNext, NSStringUtils::CStringBuilder& oBuilder, TConversionState& oState)
