@@ -4,7 +4,7 @@ Mac에서 HWP와 HWPX 문서를 열고 편집해 같은 형식으로 저장하�
 
 [Windows x64 커뮤니티판과 macOS 설치 파일](https://quetta-soft.com/office/#install)을 받을 수 있습니다. Windows 커뮤니티판은 미서명 사용자 설치본이며 시스템 인증서나 자동 업데이트 서비스를 설치하지 않습니다. 설치 전 [설치 파일의 SHA-256](INSTALLER-SHA256.txt)과 내려받은 파일의 해시를 비교할 수 있습니다. macOS에서는 `shasum -a 256 파일명`, Windows PowerShell에서는 `Get-FileHash -Algorithm SHA256 파일명`을 사용합니다.
 
-**Mac Intel 9.6.7 r1 안내**  편집기 오류가 발생하면 오류 메시지와 호출 경로 등이 외부로 전송될 수 있습니다. [운영체제별 검증 결과와 공개 소스의 차이](BUILD-VERIFICATION.md)를 확인하세요.
+**Mac Intel 9.6.7 r1 사용자는 r2로 업데이트하세요.** r2에서 기존 편집기 오류 보고 스크립트를 제거했습니다. 앱에 표시되는 버전 번호는 그대로이므로 설치 파일 이름 끝의 `-r2`를 확인하세요. [운영체제별 검증 결과와 공개 소스의 차이](BUILD-VERIFICATION.md)를 확인하세요.
 
 ## 주요 기능
 
@@ -49,12 +49,14 @@ python3 bootstrap.py
    # x265 구성 시 CMake 4.4.0에서 CMP0025와 CMP0054 오류가 발생합니다.
    python3 -m venv work/cmake-env
    work/cmake-env/bin/python -m pip install cmake==3.31.6
-   export PATH="$PWD/work/cmake-env/bin:$PATH"
+   export PATH="$PWD/work/cmake-env/bin:$PWD/work/web-apps/build/node_modules/.bin:$PATH"
    cd work/build_tools
-   python3 configure.py --module desktop --platform mac_64 --update 0 --qt-dir "$QT_DIR"
+   python3 configure.py --module desktop --platform mac_64 --update 0 --clean 0 --qt-dir "$QT_DIR"
    python3 make.py
    cd ../..
    ```
+
+   Apple Clang에서 Boost.Numeric의 열거형 범위 오류가 나면, Boost 헤더가 생성된 후 저장소 루트에서 `python3 fix_mac_boost.py mac_arm64`를 실행하고 work/build_tools에서 `python3 make.py`를 다시 실행합니다. Intel은 mac_64를 사용합니다.
 
 2. Pillow를 설치한 뒤 저장소 루트에서 Apple Silicon은 `./build_mac_arm.sh && ./stage_mac.sh arm64`, Intel은 `./build_mac_x64.sh && ./stage_mac.sh x86_64`를 실행합니다.
 3. 기본값은 방금 빌드한 Xcode 앱입니다. 기존 번들을 사용하려는 경우에만 두 번째 인수로 경로를 지정합니다. 스크립트는 Node.js의 SHA-256을 확인하고 개발용 앱을 로컬 서명한 뒤 서명을 검사합니다. 이 서명은 Apple 배포 서명이나 공증을 대신하지 않습니다.
