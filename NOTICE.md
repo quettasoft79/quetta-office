@@ -5,11 +5,14 @@ Quetta Office는 Ascensio System SIA가 개발한 ONLYOFFICE Desktop Editors의 
 
 Quetta Office is an independent modification of ONLYOFFICE Desktop Editors developed by Ascensio System SIA.
 Copyright (C) 2009–2026 Ascensio System SIA and contributors.
-Changes by Quetta Soft through 2026-12-15 include HWP/HWPX editing and export,
+Changes by Quetta Soft through 2026-12-16 include HWP/HWPX editing and export,
 localization, branding, cloud storage integration and legal notices.
 Mac 9.6.8 also changes inline table spacing, PDF scrolling and the macOS quit path.
 Mac 9.6.9 identifies the fork in the tab, puts legal notices in the sidebar and
 hides temporary MCP test documents from the start page.
+
+Version 9.6.10 uses HWPX line metrics for pagination, inline pictures and table cells.
+The Windows preview uses a Win32 host and a Microsoft Store update link.
 
 You may redistribute and modify the covered code under GNU AGPL version 3 with the
 additional terms in LICENSE. The software comes WITHOUT ANY WARRANTY, including

@@ -1,5 +1,5 @@
 diff --git a/Common/base.pri b/Common/base.pri
-index 8611090140..15cb11150c 100644
+index 86110901..15cb1115 100644
 --- a/Common/base.pri
 +++ b/Common/base.pri
 @@ -309,6 +309,11 @@ core_mac {
@@ -15,7 +15,7 @@ index 8611090140..15cb11150c 100644
  		QMAKE_MACOSX_DEPLOYMENT_TARGET = 10.12
  		!apple_silicon:QMAKE_APPLE_DEVICE_ARCHS = x86_64
 diff --git a/HwpFile/HwpDoc/Common/NodeNames.h b/HwpFile/HwpDoc/Common/NodeNames.h
-index ae4656566a..95ef1c3efc 100644
+index ae465656..95ef1c3e 100644
 --- a/HwpFile/HwpDoc/Common/NodeNames.h
 +++ b/HwpFile/HwpDoc/Common/NodeNames.h
 @@ -758,13 +758,13 @@ static constexpr const char* ATTRUBUTE_NAMES[MAX_TYPES][MAX_ATTRIBUTES] =
@@ -36,7 +36,7 @@ index ae4656566a..95ef1c3efc 100644
  		"eAsianEng",
  		"eAsianNum",
 diff --git a/HwpFile/HwpDoc/Conversion/ConversionState.h b/HwpFile/HwpDoc/Conversion/ConversionState.h
-index 8e81d4d3..e4a73b5c 100644
+index 8e81d4d3..dda72903 100644
 --- a/HwpFile/HwpDoc/Conversion/ConversionState.h
 +++ b/HwpFile/HwpDoc/Conversion/ConversionState.h
 @@ -57,6 +57,7 @@ struct TConversionState
@@ -55,7 +55,7 @@ index 8e81d4d3..e4a73b5c 100644
  			m_eType = ELastNodeType::Empty;
  		}
  	} m_oLastNode;
-@@ -78,6 +80,30 @@ struct TConversionState
+@@ -78,6 +80,31 @@ struct TConversionState
  	bool m_bInTextBox; // TODO:: Used to prevent new shape appearing in wps:txbx (needs further investigation)
  
  	unsigned short m_ushLastCharShapeId;
@@ -79,6 +79,7 @@ index 8e81d4d3..e4a73b5c 100644
 +	// The effective per-paragraph form of the flag above: HWP puts line spacing *between*
 +	// lines, so the very last line of a cell contributes its height but not its leading.
 +	bool m_bDropTrailingLineSpacing;
++	bool m_bInlinePictureLine = false;
 +	// Vertical space (twips) an in-flow table's bottom outer margin still owes the flow.
 +	// It is held back until something actually follows the table, so a table that ends a
 +	// page cannot push an empty spacer onto a new one.
@@ -86,7 +87,7 @@ index 8e81d4d3..e4a73b5c 100644
  	unsigned short m_ushSecdIndex;
  	unsigned int m_unParaIndex;
  
-@@ -101,8 +127,13 @@ struct TConversionState
+@@ -101,8 +128,13 @@ struct TConversionState
  
  	std::map<unsigned int, const CCtrlField*> m_mOpenField;
  
@@ -102,7 +103,7 @@ index 8e81d4d3..e4a73b5c 100644
  	{}
  };
 diff --git a/HwpFile/HwpDoc/Conversion/Converter2OOXML.cpp b/HwpFile/HwpDoc/Conversion/Converter2OOXML.cpp
-index dd2a3b57..8ea9f6be 100644
+index dd2a3b57..6d364b23 100644
 --- a/HwpFile/HwpDoc/Conversion/Converter2OOXML.cpp
 +++ b/HwpFile/HwpDoc/Conversion/Converter2OOXML.cpp
 @@ -35,7 +35,9 @@
@@ -289,7 +290,7 @@ index dd2a3b57..8ea9f6be 100644
 +	if (0 >= nPitch || 0 >= nHeight)
 +		return 0;
 +
-+	if (MAX_TEXT_LINE_HEIGHT_HWPUNIT < nHeight)
++	if (MAX_TEXT_LINE_HEIGHT_HWPUNIT < nHeight && !oState.m_bInlinePictureLine)
 +		return 0;
 +
 +	// HWP charges a line's leading to the *gap* below it, so the last line of a cell adds
@@ -441,7 +442,7 @@ index dd2a3b57..8ea9f6be 100644
  	oBuilder.WriteString(L"</w:p>");
  }
  
-@@ -585,13 +813,60 @@ void CConverter2OOXML::WriteParagraph(const CHWPPargraph* pParagraph, NSStringUt
+@@ -585,13 +813,101 @@ void CConverter2OOXML::WriteParagraph(const CHWPPargraph* pParagraph, NSStringUt
  
  	++oState.m_unParaIndex;
  
@@ -452,6 +453,8 @@ index dd2a3b57..8ea9f6be 100644
 +	const int  nSavedLinePitch   = oState.m_nLinePitchHWPU;
 +	const int  nSavedLineHeight  = oState.m_nLineHeightHWPU;
 +	const int  nSavedLineSegCnt  = oState.m_nLineSegCount;
++	const bool bSavedPictureLine = oState.m_bInlinePictureLine;
++	oState.m_bInlinePictureLine = false;
 +	const bool bSavedDropTrailing= oState.m_bDropTrailingLineSpacing;
 +	const CLineSeg* pLineSeg = pParagraph->GetLineSeg();
 +
@@ -467,7 +470,7 @@ index dd2a3b57..8ea9f6be 100644
 +		oState.m_nLineSegCount   = pLineSeg->GetSegmentCount();
 +	}
 +	else
- 	{
++	{
 +		oState.m_nLinePitchHWPU  = 0;
 +		oState.m_nLineHeightHWPU = 0;
 +		oState.m_nLineSegCount   = 1;
@@ -480,6 +483,45 @@ index dd2a3b57..8ea9f6be 100644
 +	bool bAfterInlineTable = false;
 +
 +	const VECTOR<const CCtrl*> arCtrls = pParagraph->GetCtrls();
++
++	// Use the recorded pitch for a single picture line only when the inline
++	// extent agrees with the layout cache. A font-derived line can be shorter.
++	if (EHanType::HWPX == m_pContext->GetType() && !oState.m_bInTable && !oState.m_bInTextBox &&
++	    oState.m_nLineSegCount == 1 && oState.m_nLineHeightHWPU > MAX_TEXT_LINE_HEIGHT_HWPUNIT &&
++	    oState.m_nLinePitchHWPU >= oState.m_nLineHeightHWPU)
++	{
++		for (const CCtrl* pItem : arCtrls)
++		{
++			if (!pItem || (pItem->GetCtrlType() == ECtrlObjectType::ParaText &&
++			              IsBlankText(static_cast<const CParaText*>(pItem)->GetText())) ||
++			    (pItem->GetCtrlType() == ECtrlObjectType::Character &&
++			     static_cast<const CCtrlCharacter*>(pItem)->GetType() == ECtrlCharType::PARAGRAPH_BREAK))
++				continue;
++			const auto* pPic = dynamic_cast<const CCtrlShapePic*>(pItem);
++			if (!pPic || oState.m_bInlinePictureLine || !pPic->GetTreatAsChar() ||
++			    pPic->GetFinalHeight() != oState.m_nLineHeightHWPU)
++			{
++				oState.m_bInlinePictureLine = false;
++				break;
++			}
++			oState.m_bInlinePictureLine = true;
++		}
++	}
++
++	// An inline table can occupy the first line of a mixed HWPX paragraph.
++	// Its height is not the line pitch of captions and drawings after it.
++	if (EHanType::HWPX == m_pContext->GetType() && oState.m_nLineSegCount > 1)
+ 	{
++		for (const CCtrl* pItem : arCtrls)
++		{
++			if (pItem && ECtrlObjectType::Table == pItem->GetCtrlType() &&
++			    static_cast<const CCtrlTable*>(pItem)->GetTreatAsChar())
++			{
++				oState.m_nLinePitchHWPU = 0;
++				break;
++			}
++		}
++	}
 +
 +	for (size_t unCtrlIndex = 0; unCtrlIndex < arCtrls.size(); ++unCtrlIndex)
 +	{
@@ -504,7 +546,7 @@ index dd2a3b57..8ea9f6be 100644
  				break;
  			}
  			case ECtrlObjectType::Character:
-@@ -606,7 +881,31 @@ void CConverter2OOXML::WriteParagraph(const CHWPPargraph* pParagraph, NSStringUt
+@@ -606,7 +922,31 @@ void CConverter2OOXML::WriteParagraph(const CHWPPargraph* pParagraph, NSStringUt
  			}
  			case ECtrlObjectType::Table:
  			{
@@ -537,7 +579,7 @@ index dd2a3b57..8ea9f6be 100644
  				break;
  			}
  			case ECtrlObjectType::Note:
-@@ -626,7 +925,11 @@ void CConverter2OOXML::WriteParagraph(const CHWPPargraph* pParagraph, NSStringUt
+@@ -626,7 +966,11 @@ void CConverter2OOXML::WriteParagraph(const CHWPPargraph* pParagraph, NSStringUt
  			}
  			case ECtrlObjectType::AutoNumber:
  			{
@@ -550,7 +592,7 @@ index dd2a3b57..8ea9f6be 100644
  				break;
  			}
  			case ECtrlObjectType::Field:
-@@ -657,6 +960,11 @@ void CConverter2OOXML::WriteParagraph(const CHWPPargraph* pParagraph, NSStringUt
+@@ -657,6 +1001,12 @@ void CConverter2OOXML::WriteParagraph(const CHWPPargraph* pParagraph, NSStringUt
  	}
  
  	CloseParagraph(oBuilder, oState);
@@ -559,10 +601,11 @@ index dd2a3b57..8ea9f6be 100644
 +	oState.m_nLineHeightHWPU = nSavedLineHeight;
 +	oState.m_nLineSegCount   = nSavedLineSegCnt;
 +	oState.m_bDropTrailingLineSpacing = bSavedDropTrailing;
++	oState.m_bInlinePictureLine = bSavedPictureLine;
  }
  
  void CConverter2OOXML::WriteParagraphProperties(short shParaShapeID, short shParaStyleID, NSStringUtils::CStringBuilder& oBuilder, TConversionState& oState)
-@@ -675,6 +983,10 @@ void CConverter2OOXML::WriteParaShapeProperties(short shParaShapeID, short shPar
+@@ -675,6 +1025,10 @@ void CConverter2OOXML::WriteParaShapeProperties(short shParaShapeID, short shPar
  
  	const std::wstring wsStyleId = m_oStyleConverter.CreateStyle(shParaShapeID, shParaStyleID, *m_pContext, oState);
  
@@ -573,7 +616,7 @@ index dd2a3b57..8ea9f6be 100644
  	if (!wsStyleId.empty())
  	{
  		oBuilder.WriteString(L"<w:pStyle w:val=\"");
-@@ -682,11 +994,55 @@ void CConverter2OOXML::WriteParaShapeProperties(short shParaShapeID, short shPar
+@@ -682,11 +1036,55 @@ void CConverter2OOXML::WriteParaShapeProperties(short shParaShapeID, short shPar
  		oBuilder.WriteString(L"\"/>");
  	}
  
@@ -632,7 +675,7 @@ index dd2a3b57..8ea9f6be 100644
  
  	const CHWPRecordParaShape* pParaShape= dynamic_cast<const CHWPRecordParaShape*>(m_pContext->GetParaShape(shParaShapeID));
  
-@@ -772,16 +1128,220 @@ void CConverter2OOXML::WriteParaShapeProperties(short shParaShapeID, short shPar
+@@ -772,16 +1170,224 @@ void CConverter2OOXML::WriteParaShapeProperties(short shParaShapeID, short shPar
  	}
  }
  
@@ -725,7 +768,7 @@ index dd2a3b57..8ea9f6be 100644
 -	if (TConversionState::TLastNode::ELastNodeType::Table == oState.m_oLastNode.m_eType)
 -		oBuilder.WriteString(L"<w:p><w:r><w:rPr><w:vanish/></w:rPr></w:r></w:p>");
 +	int nTopEighths = 0, nBottomEighths = 0;
- 
++
 +	for (unsigned int unCellIndex = 0; unCellIndex < pTable->GetCountCells(); ++unCellIndex)
 +	{
 +		const CTblCell* pCell = pTable->GetCell(unCellIndex);
@@ -775,7 +818,7 @@ index dd2a3b57..8ea9f6be 100644
 +{
 +	if (nullptr == pTable || pTable->Empty())
 +		return;
-+
+ 
 +	// HWP keeps a table's outer margins outside the table itself, and nothing in the OOXML
 +	// table model carries them: <w:tblpPr>'s *FromText only applies to anchored tables, and
 +	// folding them into <w:trHeight> would move the outer rules instead of the box. So they
@@ -803,7 +846,8 @@ index dd2a3b57..8ea9f6be 100644
 +		pTable->GetTreatAsChar() && !oState.m_bInTable && !oState.m_bInTextBox &&
 +		!bSharesLineWithNext && !oState.m_nPendingSpacerTwips &&
 +		0 == pTable->GetTopOutMargin() &&
-+		TConversionState::EBreakType::None == oState.m_eBreakType;
++		(TConversionState::EBreakType::None == oState.m_eBreakType ||
++		 TConversionState::EBreakType::Page == oState.m_eBreakType);
 +	if (TConversionState::TLastNode::ELastNodeType::Table == oState.m_oLastNode.m_eType && !bTouchingInline)
 +	{
 +		// OOXML needs a paragraph between two adjacent tables. This one stands in for the
@@ -842,6 +886,9 @@ index dd2a3b57..8ea9f6be 100644
 +	if (TConversionState::EBreakType::None != oState.m_eBreakType)
 +	{
 +		oBuilder.WriteString(L"<w:p>");
++		// The break itself separates the tables. Avoid a normal-height text line.
++		if (bTouchingInline && TConversionState::EBreakType::Page == oState.m_eBreakType)
++			oBuilder.WriteString(L"<w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1\" w:lineRule=\"exact\"/></w:pPr>");
 +		FlushPendingBreak(oBuilder, oState);
 +		oBuilder.WriteString(L"</w:p>");
 +	}
@@ -857,7 +904,7 @@ index dd2a3b57..8ea9f6be 100644
  	++m_ushTableCount;
  
  	oBuilder.WriteString(L"<w:tbl>");
-@@ -790,7 +1350,19 @@ void CConverter2OOXML::WriteTable(const CCtrlTable* pTable, short shParaShapeID,
+@@ -790,7 +1396,19 @@ void CConverter2OOXML::WriteTable(const CCtrlTable* pTable, short shParaShapeID,
  
  	oState.m_bInTable = true;
  
@@ -878,7 +925,7 @@ index dd2a3b57..8ea9f6be 100644
  
  	std::vector<std::vector<std::pair<ECellCreator, const CTblCell*>>> m_arrCells(pTable->GetRows());
  
-@@ -851,8 +1423,51 @@ void CConverter2OOXML::WriteTable(const CCtrlTable* pTable, short shParaShapeID,
+@@ -851,8 +1469,51 @@ void CConverter2OOXML::WriteTable(const CCtrlTable* pTable, short shParaShapeID,
  				nHeight = (std::max)(nHeight, oValue.second->GetHeight());
  		}
  
@@ -931,7 +978,7 @@ index dd2a3b57..8ea9f6be 100644
  		oBuilder.WriteString(L"</w:trPr>");
  
  		for (unsigned int unColIndex  = 0; unColIndex < pTable->GetCols(); ++unColIndex)
-@@ -867,6 +1482,26 @@ void CConverter2OOXML::WriteTable(const CCtrlTable* pTable, short shParaShapeID,
+@@ -867,6 +1528,26 @@ void CConverter2OOXML::WriteTable(const CCtrlTable* pTable, short shParaShapeID,
  
  	oBuilder.WriteString(L"</w:tbl>");
  
@@ -958,7 +1005,7 @@ index dd2a3b57..8ea9f6be 100644
  	oState.m_oLastNode.m_unParaIndex = oState.m_unParaIndex;
  	oState.m_bInTable = bTableInTable;
  
-@@ -876,31 +1511,121 @@ void CConverter2OOXML::WriteTable(const CCtrlTable* pTable, short shParaShapeID,
+@@ -876,31 +1557,121 @@ void CConverter2OOXML::WriteTable(const CCtrlTable* pTable, short shParaShapeID,
  		oState.m_oLastNode.m_eType = TConversionState::TLastNode::ELastNodeType::Paragraph;
  	}
  	else
@@ -1092,7 +1139,7 @@ index dd2a3b57..8ea9f6be 100644
  
  	// const CHWPRecordBorderFill* pBorderFill = nullptr;
  
-@@ -913,6 +1638,40 @@ void CConverter2OOXML::WriteTableProperties(const CCtrlTable* pTable, short shPa
+@@ -913,6 +1684,40 @@ void CConverter2OOXML::WriteTableProperties(const CCtrlTable* pTable, short shPa
  	// 	return;
  	// }
  
@@ -1133,7 +1180,7 @@ index dd2a3b57..8ea9f6be 100644
  	oBuilder.WriteString(L"</w:tblPr>");
  }
  
-@@ -946,8 +1705,13 @@ void CConverter2OOXML::WriteCell(const CTblCell* pCell, NSStringUtils::CStringBu
+@@ -946,8 +1751,13 @@ void CConverter2OOXML::WriteCell(const CTblCell* pCell, NSStringUtils::CStringBu
  
  	oBuilder.WriteString(L"</w:tcPr>");
  
@@ -1147,7 +1194,7 @@ index dd2a3b57..8ea9f6be 100644
  		for (const CHWPPargraph* pParagraph : pCell->GetParagraphs())
  		{
  			NSStringUtils::CStringBuilder oCellBuilder;
-@@ -955,6 +1719,9 @@ void CConverter2OOXML::WriteCell(const CTblCell* pCell, NSStringUtils::CStringBu
+@@ -955,6 +1765,9 @@ void CConverter2OOXML::WriteCell(const CTblCell* pCell, NSStringUtils::CStringBu
  			TConversionState oCellState;
  			oCellState.m_pRelationships = oState.m_pRelationships;
  			oCellState.m_bInTable       = oState.m_bInTable;
@@ -1157,7 +1204,7 @@ index dd2a3b57..8ea9f6be 100644
  
  			WriteParagraph(pParagraph, oCellBuilder, oCellState);
  
-@@ -973,6 +1740,44 @@ void CConverter2OOXML::WriteCell(const CTblCell* pCell, NSStringUtils::CStringBu
+@@ -973,6 +1786,44 @@ void CConverter2OOXML::WriteCell(const CTblCell* pCell, NSStringUtils::CStringBu
  	oBuilder.WriteString(L"</w:tc>");
  }
  
@@ -1202,7 +1249,7 @@ index dd2a3b57..8ea9f6be 100644
  void CConverter2OOXML::WriteCellProperties(short shBorderFillID, NSStringUtils::CStringBuilder& oBuilder)
  {
  	const CHWPRecordBorderFill* pBorderFill = nullptr;
-@@ -983,25 +1788,31 @@ void CConverter2OOXML::WriteCellProperties(short shBorderFillID, NSStringUtils::
+@@ -983,25 +1834,31 @@ void CConverter2OOXML::WriteCellProperties(short shBorderFillID, NSStringUtils::
  	if (nullptr == pBorderFill)
  		return;
  
@@ -1244,7 +1291,7 @@ index dd2a3b57..8ea9f6be 100644
  }
  
  void CConverter2OOXML::WriteBorder(const TBorder& oBorder, const HWP_STRING& sBorderName, NSStringUtils::CStringBuilder& oBuilder)
-@@ -1014,7 +1825,10 @@ void CConverter2OOXML::WriteBorder(const TBorder& oBorder, const HWP_STRING& sBo
+@@ -1014,7 +1871,10 @@ void CConverter2OOXML::WriteBorder(const TBorder& oBorder, const HWP_STRING& sBo
  	//TODO:: Verify line styles
  	switch(oBorder.m_eStyle)
  	{
@@ -1256,7 +1303,7 @@ index dd2a3b57..8ea9f6be 100644
  		case ELineStyle2::SOLID: sType = L"single"; break;
  		case ELineStyle2::DASH: sType = L"dashed"; break;
  		case ELineStyle2::DOT: sType = L"dotted"; break;
-@@ -1049,6 +1863,28 @@ VECTOR<TPoint> ArcToBezier(const TPoint& oStart, const TPoint& oEnd, const TPoin
+@@ -1049,6 +1909,28 @@ VECTOR<TPoint> ArcToBezier(const TPoint& oStart, const TPoint& oEnd, const TPoin
  	return {oStart, oControl1, oControl2, oEnd};
  }
  
@@ -1285,7 +1332,7 @@ index dd2a3b57..8ea9f6be 100644
  void CConverter2OOXML::WriteGeometryShape(const CCtrlGeneralShape* pGeneralShape, short shParaShapeID, short shParaStyleID, NSStringUtils::CStringBuilder& oBuilder, TConversionState& oState, const CCtrlContainer* pContainer)
  {
  	if (nullptr == pGeneralShape)
-@@ -1061,9 +1897,31 @@ void CConverter2OOXML::WriteGeometryShape(const CCtrlGeneralShape* pGeneralShape
+@@ -1061,9 +1943,31 @@ void CConverter2OOXML::WriteGeometryShape(const CCtrlGeneralShape* pGeneralShape
  
  	++m_ushShapeCount;
  
@@ -1319,7 +1366,7 @@ index dd2a3b57..8ea9f6be 100644
  
  	const int nWidth =  Transform::HWPUINT2OOXML(pGeneralShape->GetFinalWidth());
  	const int nHeight = Transform::HWPUINT2OOXML(pGeneralShape->GetFinalHeight());
-@@ -1071,15 +1929,20 @@ void CConverter2OOXML::WriteGeometryShape(const CCtrlGeneralShape* pGeneralShape
+@@ -1071,15 +1975,20 @@ void CConverter2OOXML::WriteGeometryShape(const CCtrlGeneralShape* pGeneralShape
  	const std::wstring wsWidth  = std::to_wstring(nWidth);
  	const std::wstring wsHeight = std::to_wstring(nHeight);
  
@@ -1346,7 +1393,7 @@ index dd2a3b57..8ea9f6be 100644
  	oBuilder.WriteString(L"<a:ext cx=\"" + wsWidth + L"\" cy=\"" + wsHeight + L"\"/>");
  	oBuilder.WriteString(L"</a:xfrm>");
  
-@@ -1103,6 +1966,12 @@ void CConverter2OOXML::WriteGeometryShape(const CCtrlGeneralShape* pGeneralShape
+@@ -1103,6 +2012,12 @@ void CConverter2OOXML::WriteGeometryShape(const CCtrlGeneralShape* pGeneralShape
  			                                          {Transform::HWPUINT2OOXML(oEndPoint   .m_nX), Transform::HWPUINT2OOXML(oEndPoint   .m_nY)},
  			                                          {Transform::HWPUINT2OOXML(oCenterPoint.m_nX), Transform::HWPUINT2OOXML(oCenterPoint.m_nY)})};
  
@@ -1359,7 +1406,7 @@ index dd2a3b57..8ea9f6be 100644
  			oBuilder.WriteString(L"<a:custGeom><a:pathLst><a:path>");
  			oBuilder.WriteString(L"<a:moveTo><a:pt x=\"" + std::to_wstring(arBezierPoints[0].m_nX) + L"\" y=\"" + std::to_wstring(arBezierPoints[0].m_nY) + L"\"/></a:moveTo>");
  
-@@ -1135,8 +2004,8 @@ void CConverter2OOXML::WriteGeometryShape(const CCtrlGeneralShape* pGeneralShape
+@@ -1135,8 +2050,8 @@ void CConverter2OOXML::WriteGeometryShape(const CCtrlGeneralShape* pGeneralShape
  
  			oBuilder.WriteString(L"<a:custGeom><a:pathLst><a:path>");
  
@@ -1370,7 +1417,7 @@ index dd2a3b57..8ea9f6be 100644
  
  			oBuilder.WriteString(L"</a:path></a:pathLst></a:custGeom>");
  			// oBuilder.WriteString(L"<a:prstGeom prst=\"line\"><a:avLst/></a:prstGeom>");
-@@ -1157,8 +2026,8 @@ void CConverter2OOXML::WriteGeometryShape(const CCtrlGeneralShape* pGeneralShape
+@@ -1157,8 +2072,8 @@ void CConverter2OOXML::WriteGeometryShape(const CCtrlGeneralShape* pGeneralShape
  			{
  				oMatrix.ApplyToPoint(oPoint.m_nX, oPoint.m_nY);
  
@@ -1381,7 +1428,7 @@ index dd2a3b57..8ea9f6be 100644
  			}
  
  			oBuilder.WriteString(L"<a:custGeom><a:pathLst><a:path>");
-@@ -1187,8 +2056,8 @@ void CConverter2OOXML::WriteGeometryShape(const CCtrlGeneralShape* pGeneralShape
+@@ -1187,8 +2102,8 @@ void CConverter2OOXML::WriteGeometryShape(const CCtrlGeneralShape* pGeneralShape
  			{
  				oMatrix.ApplyToPoint(oPoint.m_nX, oPoint.m_nY);
  
@@ -1392,7 +1439,7 @@ index dd2a3b57..8ea9f6be 100644
  			}
  
  			oBuilder.WriteString(L"<a:custGeom><a:pathLst><a:path>");
-@@ -1215,6 +2084,9 @@ void CConverter2OOXML::WriteGeometryShape(const CCtrlGeneralShape* pGeneralShape
+@@ -1215,6 +2130,9 @@ void CConverter2OOXML::WriteGeometryShape(const CCtrlGeneralShape* pGeneralShape
  				oPoint.m_nY = Transform::HWPUINT2OOXML(oPoint.m_nY);
  
  				oMatrix.ApplyToPoint(oPoint.m_nX, oPoint.m_nY);
@@ -1402,7 +1449,7 @@ index dd2a3b57..8ea9f6be 100644
  			}
  
  			VECTOR<HWP_BYTE> arSegmentType{((const CCtrlShapeCurve*)pGeneralShape)->GetSegmentsType()};
-@@ -1281,11 +2153,40 @@ void CConverter2OOXML::WriteGeometryShape(const CCtrlGeneralShape* pGeneralShape
+@@ -1281,11 +2199,40 @@ void CConverter2OOXML::WriteGeometryShape(const CCtrlGeneralShape* pGeneralShape
  		oBuilder.WriteString(L"</w:txbxContent></wps:txbx>");
  	}
  
@@ -1416,7 +1463,10 @@ index dd2a3b57..8ea9f6be 100644
 +	if (0 < nCountParagraphs)
 +	{
 +		const wchar_t* wsAnchor = L"t";
-+
+ 
+-	oBuilder.WriteString(L"</wps:wsp></a:graphicData></a:graphic>");
+-	CloseDrawingNode(pGeneralShape, oBuilder);
+-	oBuilder.WriteString(L"</mc:Choice></mc:AlternateContent></w:r>");
 +		switch (pGeneralShape->GetTextVerAlign())
 +		{
 +			case EVertAlign::CENTER: wsAnchor = L"ctr"; break;
@@ -1434,10 +1484,7 @@ index dd2a3b57..8ea9f6be 100644
 +		oBuilder.WriteString(L"<wps:bodyPr/>");
 +
 +	oBuilder.WriteString(L"</wps:wsp>");
- 
--	oBuilder.WriteString(L"</wps:wsp></a:graphicData></a:graphic>");
--	CloseDrawingNode(pGeneralShape, oBuilder);
--	oBuilder.WriteString(L"</mc:Choice></mc:AlternateContent></w:r>");
++
 +	if (!bInGroup)
 +	{
 +		oBuilder.WriteString(L"</a:graphicData></a:graphic>");
@@ -1447,7 +1494,7 @@ index dd2a3b57..8ea9f6be 100644
  }
  
  void CConverter2OOXML::WriteEqEditShape(const CCtrlEqEdit* pEqEditShape, short shParaShapeID, short shParaStyleID, NSStringUtils::CStringBuilder& oBuilder, TConversionState& oState)
-@@ -1335,6 +2236,7 @@ void CConverter2OOXML::WriteOleShape(const CCtrlShapeOle* pOleShape, short shPar
+@@ -1335,6 +2282,7 @@ void CConverter2OOXML::WriteOleShape(const CCtrlShapeOle* pOleShape, short shPar
  
  	OpenParagraph(shParaShapeID, shParaStyleID, oBuilder, oState);
  
@@ -1455,7 +1502,7 @@ index dd2a3b57..8ea9f6be 100644
  	oBuilder.WriteString(L"<w:r><w:rPr><w:noProof/></w:rPr>");
  
  	OpenDrawingNode(pOleShape, oBuilder);
-@@ -1351,10 +2253,210 @@ void CConverter2OOXML::WriteOleShape(const CCtrlShapeOle* pOleShape, short shPar
+@@ -1351,10 +2299,210 @@ void CConverter2OOXML::WriteOleShape(const CCtrlShapeOle* pOleShape, short shPar
  	AddContentType(L"charts/colors" + std::to_wstring(unChartIndex) + L".xml", L"application/vnd.ms-office.chartcolorstyle+xml");
  }
  
@@ -1668,7 +1715,7 @@ index dd2a3b57..8ea9f6be 100644
  }
  
  void CConverter2OOXML::WriteSectionSettings(TConversionState& oState)
-@@ -1423,8 +2525,8 @@ void CConverter2OOXML::WriteSectionSettings(TConversionState& oState)
+@@ -1423,8 +2571,8 @@ void CConverter2OOXML::WriteSectionSettings(TConversionState& oState)
  	{
  		m_oDocXml.WriteString(L"<w:pgSz w:w=\"" + std::to_wstring(Transform::HWPUINT2Twips(pPage->GetWidth())) + L"\" w:h=\"" + std::to_wstring(Transform::HWPUINT2Twips(pPage->GetHeight())) + L"\"/>");
  		m_oDocXml.WriteString(L"<w:pgMar w:top=\"" + std::to_wstring(Transform::HWPUINT2Twips(pPage->GetMarginTop() + pPage->GetMarginHeader())) + L"\" w:right=\"" + std::to_wstring(Transform::HWPUINT2Twips(pPage->GetMarginRight())) + L"\" w:bottom=\"" +
@@ -1679,7 +1726,7 @@ index dd2a3b57..8ea9f6be 100644
  		                        std::to_wstring(Transform::HWPUINT2Twips(pPage->GetMarginGutter())) + L"\"/>");
  	}
  
-@@ -1460,6 +2562,7 @@ void CConverter2OOXML::WritePicture(const CCtrlShapePic* pCtrlPic, short shParaS
+@@ -1460,6 +2608,7 @@ void CConverter2OOXML::WritePicture(const CCtrlShapePic* pCtrlPic, short shParaS
  
  	OpenParagraph(shParaShapeId, shParaStyleID, oBuilder, oState);
  
@@ -1687,7 +1734,7 @@ index dd2a3b57..8ea9f6be 100644
  	oBuilder.WriteString(L"<w:r><w:rPr><w:noProof/></w:rPr>");
  
  	OpenDrawingNode(pCtrlPic, oBuilder);
-@@ -1502,6 +2605,7 @@ void CConverter2OOXML::WriteVideo(const CCtrlShapeVideo* pCtrlVideo, short shPar
+@@ -1502,6 +2651,7 @@ void CConverter2OOXML::WriteVideo(const CCtrlShapeVideo* pCtrlVideo, short shPar
  
  	OpenParagraph(shParaShapeId, shParaStyleID, oBuilder, oState);
  
@@ -1695,7 +1742,7 @@ index dd2a3b57..8ea9f6be 100644
  	oBuilder.WriteString(L"<w:r><w:rPr><w:noProof/></w:rPr>");
  
  	OpenDrawingNode(pCtrlVideo, oBuilder);
-@@ -1580,6 +2684,14 @@ HWP_STRING CConverter2OOXML::SavePicture(const HWP_STRING& sBinItemId, TConversi
+@@ -1580,6 +2730,14 @@ HWP_STRING CConverter2OOXML::SavePicture(const HWP_STRING& sBinItemId, TConversi
  	if (!m_pContext->GetBinBytes(sBinItemId, oBuffer, sFileName))
  		return HWP_STRING();
  
@@ -1710,7 +1757,7 @@ index dd2a3b57..8ea9f6be 100644
  	oBuffer.MoveToStart();
  
  	if (IsRasterFormat(NSFile::GetFileExtention(sFileName)))
-@@ -1604,26 +2716,129 @@ HWP_STRING CConverter2OOXML::SavePicture(const HWP_STRING& sBinItemId, TConversi
+@@ -1604,26 +2762,129 @@ HWP_STRING CConverter2OOXML::SavePicture(const HWP_STRING& sBinItemId, TConversi
  	return AddRelationship(L"image", L"media/" + sFileName, &oState);
  }
  
@@ -1846,7 +1893,7 @@ index dd2a3b57..8ea9f6be 100644
  	oBuilder.WriteString(L"</w:rPr>");
  
  	switch(oState.m_eBreakType)
-@@ -1807,9 +3022,15 @@ void CConverter2OOXML::OpenParagraph(short shParaShapeID, short shParaStyleID, N
+@@ -1807,9 +3068,15 @@ void CConverter2OOXML::OpenParagraph(short shParaShapeID, short shParaStyleID, N
  	if (oState.m_bOpenedP)
  		return;
  
@@ -1862,7 +1909,7 @@ index dd2a3b57..8ea9f6be 100644
  }
  
  void CConverter2OOXML::CloseParagraph(NSStringUtils::CStringBuilder& oBuilder, TConversionState& oState)
-@@ -1817,6 +3038,13 @@ void CConverter2OOXML::CloseParagraph(NSStringUtils::CStringBuilder& oBuilder, T
+@@ -1817,6 +3084,13 @@ void CConverter2OOXML::CloseParagraph(NSStringUtils::CStringBuilder& oBuilder, T
  	if (!oState.m_bOpenedP)
  		return;
  
@@ -1876,7 +1923,7 @@ index dd2a3b57..8ea9f6be 100644
  	oBuilder.WriteString(L"</w:p>");
  	oState.m_bOpenedP = false;
  
-@@ -1944,28 +3172,57 @@ void CConverter2OOXML::WriteText(const HWP_STRING& wsText, short shParaShapeID,
+@@ -1944,28 +3218,73 @@ void CConverter2OOXML::WriteText(const HWP_STRING& wsText, short shParaShapeID,
  		return;
  	}
  
@@ -1885,45 +1932,61 @@ index dd2a3b57..8ea9f6be 100644
 +	// only be stated per run, so the runs of spaces are split out and carry it; when there is
 +	// nothing to correct the text stays in a single run as before.
 +	const int nSpaceExtra = GetSpaceWidthCorrection(shCharShapeID);
-+
+ 
+-	WriteRunnerStyle(shCharShapeID, oBuilder, oState, oExternalStyle);
 +	size_t unChunkStart = 0;
 +	bool bFirstChunk = true;
-+
+ 
+-	oBuilder.WriteString(L"<w:t");
 +	while (unChunkStart < wsText.length())
 +	{
 +		size_t unChunkEnd = wsText.length();
  
--	WriteRunnerStyle(shCharShapeID, oBuilder, oState, oExternalStyle);
+-	bool bNeedPreserve = (wsText.cend() != std::find_if(wsText.cbegin(), wsText.cend(), [](wchar_t wChar){ return iswspace(wChar); }));
+-	bool bNeedAddSpace = false;
 +		if (0 != nSpaceExtra)
 +		{
 +			const bool bSpaceChunk = (L' ' == wsText[unChunkStart]);
  
--	oBuilder.WriteString(L"<w:t");
-+			unChunkEnd = unChunkStart;
- 
--	bool bNeedPreserve = (wsText.cend() != std::find_if(wsText.cbegin(), wsText.cend(), [](wchar_t wChar){ return iswspace(wChar); }));
--	bool bNeedAddSpace = false;
-+			while (unChunkEnd < wsText.length() && ((L' ' == wsText[unChunkEnd]) == bSpaceChunk))
-+				++unChunkEnd;
-+		}
- 
 -	if (oState.m_bIsNote && !iswspace(wsText[0]))
 -		bNeedAddSpace = true;
-+		const HWP_STRING wsChunk = wsText.substr(unChunkStart, unChunkEnd - unChunkStart);
-+		const bool bSpacesOnly = (0 != nSpaceExtra) && (L' ' == wsChunk[0]);
++			unChunkEnd = unChunkStart;
  
 -	if (bNeedPreserve || bNeedAddSpace)
 -		oBuilder.WriteString(L" xml:space=\"preserve\">");
 -	else
 -		oBuilder.WriteString(L">");
-+		oBuilder.WriteString(L"<w:r>");
++			while (unChunkEnd < wsText.length() && ((L' ' == wsText[unChunkEnd]) == bSpaceChunk))
++				++unChunkEnd;
++		}
  
 -	if (bNeedAddSpace)
 -		oBuilder.WriteString(L" ");
-+		WriteRunnerStyle(shCharShapeID, oBuilder, oState, oExternalStyle, bSpacesOnly ? nSpaceExtra : 0);
++		const HWP_STRING wsChunk = wsText.substr(unChunkStart, unChunkEnd - unChunkStart);
++		const bool bSpacesOnly = (0 != nSpaceExtra) && (L' ' == wsChunk[0]);
  
 -	oBuilder.WriteEncodeXmlString(wsText);
 -	oBuilder.WriteString(L"</w:t></w:r>");
++		oBuilder.WriteString(L"<w:r>");
++
++		int nExtra = bSpacesOnly ? nSpaceExtra : 0;
++		// HWPX can tighten interword spaces to keep a cell on one line.
++		// Do not expand that gap back to half an em. Preserve indents and padding.
++		if (nExtra > 0 && oState.m_bInTable && 1 == oState.m_nLineSegCount &&
++		    EHanType::HWPX == m_pContext->GetType() && unChunkStart > 0 &&
++		    unChunkEnd < wsText.size() && wsChunk.size() == 1)
++		{
++			const auto* pShape = dynamic_cast<const CHWPRecordParaShape*>(m_pContext->GetParaShape(shParaShapeID));
++			if (pShape && pShape->GetCondense() > 0)
++			{
++				const int nAllowed = static_cast<int>(static_cast<long long>(oState.m_nLineHeightHWPU) *
++				    (std::min)(100, static_cast<int>(pShape->GetCondense())) / 1000);
++				if (nAllowed > 0)
++					nExtra -= (std::min)(nExtra, nAllowed);
++			}
++		}
++		WriteRunnerStyle(shCharShapeID, oBuilder, oState, oExternalStyle, nExtra);
++
 +		oBuilder.WriteString(L"<w:t");
 +
 +		bool bNeedPreserve = (wsChunk.cend() != std::find_if(wsChunk.cbegin(), wsChunk.cend(), [](wchar_t wChar){ return iswspace(wChar); }));
@@ -1949,7 +2012,7 @@ index dd2a3b57..8ea9f6be 100644
  
  	return;
  
-@@ -2191,25 +3448,43 @@ void CConverter2OOXML::WriteAutoNumber(const CCtrlAutoNumber* pAutoNumber, short
+@@ -2191,25 +3510,43 @@ void CConverter2OOXML::WriteAutoNumber(const CCtrlAutoNumber* pAutoNumber, short
  		case ENumType::FOOTNOTE:
  		{
  			OpenParagraph(shParaShapeID, shParaStyleID, oBuilder, oState);
@@ -1999,7 +2062,7 @@ index dd2a3b57..8ea9f6be 100644
  			return;
  		}
  		case ENumType::FIGURE:
-@@ -2229,6 +3504,12 @@ void CConverter2OOXML::WriteAutoNumber(const CCtrlAutoNumber* pAutoNumber, short
+@@ -2229,6 +3566,12 @@ void CConverter2OOXML::WriteAutoNumber(const CCtrlAutoNumber* pAutoNumber, short
  		}
  	}
  
@@ -2013,7 +2076,7 @@ index dd2a3b57..8ea9f6be 100644
  		return;
  
 diff --git a/HwpFile/HwpDoc/Conversion/Converter2OOXML.h b/HwpFile/HwpDoc/Conversion/Converter2OOXML.h
-index 111d0229a2..caf93b99e4 100644
+index 111d0229..caf93b99 100644
 --- a/HwpFile/HwpDoc/Conversion/Converter2OOXML.h
 +++ b/HwpFile/HwpDoc/Conversion/Converter2OOXML.h
 @@ -128,10 +128,14 @@ class CConverter2OOXML
@@ -2075,7 +2138,7 @@ index 111d0229a2..caf93b99e4 100644
  
  	HWP_STRING AddRelationship(const HWP_STRING& wsType, const HWP_STRING& wsTarget, TConversionState* pState = nullptr);
 diff --git a/HwpFile/HwpDoc/Conversion/FootnoteConverter.cpp b/HwpFile/HwpDoc/Conversion/FootnoteConverter.cpp
-index 73dd5ff4da..7ef9597cd2 100644
+index 73dd5ff4..7ef9597c 100644
 --- a/HwpFile/HwpDoc/Conversion/FootnoteConverter.cpp
 +++ b/HwpFile/HwpDoc/Conversion/FootnoteConverter.cpp
 @@ -95,6 +95,17 @@ std::wstring CFootnoteConverter::CreateHeadOrFoot(const CCtrlHeadFoot* pCtrlHead
@@ -2124,7 +2187,7 @@ index 73dd5ff4da..7ef9597cd2 100644
  	oEndNotesWriter.WriteStringUTF8(m_oEndnoteXml.GetData());
  	oEndNotesWriter.WriteStringUTF8(L"</w:endnotes>");
 diff --git a/HwpFile/HwpDoc/Conversion/StyleConverter.cpp b/HwpFile/HwpDoc/Conversion/StyleConverter.cpp
-index 3c165c2d4b..0066aa4159 100644
+index 3c165c2d..0066aa41 100644
 --- a/HwpFile/HwpDoc/Conversion/StyleConverter.cpp
 +++ b/HwpFile/HwpDoc/Conversion/StyleConverter.cpp
 @@ -41,12 +41,25 @@
@@ -2588,7 +2651,7 @@ index 3c165c2d4b..0066aa4159 100644
  	return *this;
  }
 diff --git a/HwpFile/HwpDoc/Conversion/StyleConverter.h b/HwpFile/HwpDoc/Conversion/StyleConverter.h
-index d9432eb985..ec52773e2e 100644
+index d9432eb9..ec52773e 100644
 --- a/HwpFile/HwpDoc/Conversion/StyleConverter.h
 +++ b/HwpFile/HwpDoc/Conversion/StyleConverter.h
 @@ -273,9 +273,19 @@ public:
@@ -2613,7 +2676,7 @@ index d9432eb985..ec52773e2e 100644
  	unsigned short GetLastCharShapeId() const;
  
 diff --git a/HwpFile/HwpDoc/Conversion/Transform.h b/HwpFile/HwpDoc/Conversion/Transform.h
-index 3ba3481d54..ba445a4030 100644
+index 3ba3481d..ba445a40 100644
 --- a/HwpFile/HwpDoc/Conversion/Transform.h
 +++ b/HwpFile/HwpDoc/Conversion/Transform.h
 @@ -54,7 +54,10 @@ namespace Transform
@@ -2629,7 +2692,7 @@ index 3ba3481d54..ba445a4030 100644
  
  	inline std::wstring IntColorToHEX(int nColor)
 diff --git a/HwpFile/HwpDoc/HWPDocInfo.cpp b/HwpFile/HwpDoc/HWPDocInfo.cpp
-index 1574a87804..f7168a9737 100644
+index 1574a878..f7168a97 100644
 --- a/HwpFile/HwpDoc/HWPDocInfo.cpp
 +++ b/HwpFile/HwpDoc/HWPDocInfo.cpp
 @@ -123,6 +123,7 @@ bool CHWPDocInfo::Parse(CHWPStream& oBuffer, int nVersion)
@@ -2641,7 +2704,7 @@ index 1574a87804..f7168a9737 100644
  
  		CHWPRecord *pRecord = nullptr;
 diff --git a/HwpFile/HwpDoc/HWPElements/HWPRecordBorderFill.cpp b/HwpFile/HwpDoc/HWPElements/HWPRecordBorderFill.cpp
-index 9578c677a1..da0cdf3bce 100644
+index 9578c677..da0cdf3b 100644
 --- a/HwpFile/HwpDoc/HWPElements/HWPRecordBorderFill.cpp
 +++ b/HwpFile/HwpDoc/HWPElements/HWPRecordBorderFill.cpp
 @@ -101,8 +101,10 @@ void TBorder::Read(CXMLReader& oReader, EHanType eType)
@@ -2679,7 +2742,7 @@ index 9578c677a1..da0cdf3bce 100644
  			else if (GetAttributeName(EAttribute::Alpha, eType) == sAttributeName)
  				m_chAlpha = (HWP_BYTE)oReader.GetInt();
 diff --git a/HwpFile/HwpDoc/HWPElements/HWPRecordCharShape.cpp b/HwpFile/HwpDoc/HWPElements/HWPRecordCharShape.cpp
-index f49a0aa5ed..3badd843ec 100644
+index f49a0aa5..3badd843 100644
 --- a/HwpFile/HwpDoc/HWPElements/HWPRecordCharShape.cpp
 +++ b/HwpFile/HwpDoc/HWPElements/HWPRecordCharShape.cpp
 @@ -218,7 +218,7 @@ CHWPRecordCharShape::CHWPRecordCharShape(CHWPDocInfo& oDocInfo, int nTagNum, int
@@ -2692,7 +2755,7 @@ index f49a0aa5ed..3badd843ec 100644
  	m_eSymMark = GetAccent((nAttrBits >> 21) & 0x0F);
  	m_bUseFontSpace = CHECK_FLAG(nAttrBits, 0x2000000);
 diff --git a/HwpFile/HwpDoc/HWPElements/HWPRecordParaShape.cpp b/HwpFile/HwpDoc/HWPElements/HWPRecordParaShape.cpp
-index 825caf359a..a75bce641b 100644
+index 825caf35..a75bce64 100644
 --- a/HwpFile/HwpDoc/HWPElements/HWPRecordParaShape.cpp
 +++ b/HwpFile/HwpDoc/HWPElements/HWPRecordParaShape.cpp
 @@ -129,7 +129,10 @@ CHWPRecordParaShape::CHWPRecordParaShape(CHWPDocInfo& oDocInfo, int nTagNum, int
@@ -2824,7 +2887,7 @@ index 825caf359a..a75bce641b 100644
 +}
  }
 diff --git a/HwpFile/HwpDoc/HWPElements/HWPRecordParaShape.h b/HwpFile/HwpDoc/HWPElements/HWPRecordParaShape.h
-index 2b04785fa1..0b519d1352 100644
+index 2b04785f..0b519d13 100644
 --- a/HwpFile/HwpDoc/HWPElements/HWPRecordParaShape.h
 +++ b/HwpFile/HwpDoc/HWPElements/HWPRecordParaShape.h
 @@ -75,8 +75,8 @@ class CHWPRecordParaShape : public CHWPRecord
@@ -2873,7 +2936,7 @@ index 2b04785fa1..0b519d1352 100644
  }
  
 diff --git a/HwpFile/HwpDoc/HWPElements/HWPRecordParaText.cpp b/HwpFile/HwpDoc/HWPElements/HWPRecordParaText.cpp
-index 17ffd1ed7f..c47ee9ff94 100644
+index 17ffd1ed..c47ee9ff 100644
 --- a/HwpFile/HwpDoc/HWPElements/HWPRecordParaText.cpp
 +++ b/HwpFile/HwpDoc/HWPElements/HWPRecordParaText.cpp
 @@ -79,6 +79,9 @@ LIST<CCtrl*> CHWPRecordParaText::Parse(int nTagNum, int nLevel, int nSize, CHWPS
@@ -2916,7 +2979,7 @@ index 17ffd1ed7f..c47ee9ff94 100644
  		}
  	}
 diff --git a/HwpFile/HwpDoc/HWPFile.cpp b/HwpFile/HwpDoc/HWPFile.cpp
-index 8665b3b392..5a8f4924f0 100644
+index 8665b3b3..5a8f4924 100644
 --- a/HwpFile/HwpDoc/HWPFile.cpp
 +++ b/HwpFile/HwpDoc/HWPFile.cpp
 @@ -145,7 +145,7 @@ bool CHWPFile::GetDocInfo(int nVersion)
@@ -2929,7 +2992,7 @@ index 8665b3b392..5a8f4924f0 100644
  	}
  
 diff --git a/HwpFile/HwpDoc/HWPSection.cpp b/HwpFile/HwpDoc/HWPSection.cpp
-index a53794b2ee..15a43fcb39 100644
+index a53794b2..15a43fcb 100644
 --- a/HwpFile/HwpDoc/HWPSection.cpp
 +++ b/HwpFile/HwpDoc/HWPSection.cpp
 @@ -136,6 +136,7 @@
@@ -3168,7 +3231,7 @@ index a53794b2ee..15a43fcb39 100644
  					if (nullptr == pNewCtrl)
  						break;
 diff --git a/HwpFile/HwpDoc/HWPSection.h b/HwpFile/HwpDoc/HWPSection.h
-index 7e9ca28c76..355c183982 100644
+index 7e9ca28c..355c1839 100644
 --- a/HwpFile/HwpDoc/HWPSection.h
 +++ b/HwpFile/HwpDoc/HWPSection.h
 @@ -41,10 +41,17 @@
@@ -3190,7 +3253,7 @@ index 7e9ca28c76..355c183982 100644
  	int ParseListAppend(CCtrl& oObj, int nSize, CHWPStream& oBuffer, int nOff, int nVersion);
  public:
 diff --git a/HwpFile/HwpDoc/HWPStream.h b/HwpFile/HwpDoc/HWPStream.h
-index 1b0fd46abd..3e2e4a3b01 100644
+index 1b0fd46a..3e2e4a3b 100644
 --- a/HwpFile/HwpDoc/HWPStream.h
 +++ b/HwpFile/HwpDoc/HWPStream.h
 @@ -106,6 +106,18 @@ public:
@@ -3213,7 +3276,7 @@ index 1b0fd46abd..3e2e4a3b01 100644
  }
  
 diff --git a/HwpFile/HwpDoc/Paragraph/CharShape.cpp b/HwpFile/HwpDoc/Paragraph/CharShape.cpp
-index a0644a923a..abd626cd0e 100644
+index a0644a92..abd626cd 100644
 --- a/HwpFile/HwpDoc/Paragraph/CharShape.cpp
 +++ b/HwpFile/HwpDoc/Paragraph/CharShape.cpp
 @@ -104,6 +104,13 @@ int CCharShape::FillCharShape(int nTagNum, int nLevel, int nSize, CHWPStream& oB
@@ -3231,7 +3294,7 @@ index a0644a923a..abd626cd0e 100644
  		}
  		else if (0 < pCharShape->m_nStart)
 diff --git a/HwpFile/HwpDoc/Paragraph/Ctrl.cpp b/HwpFile/HwpDoc/Paragraph/Ctrl.cpp
-index a54c4d0f47..9a6a53eb4d 100644
+index a54c4d0f..9a6a53eb 100644
 --- a/HwpFile/HwpDoc/Paragraph/Ctrl.cpp
 +++ b/HwpFile/HwpDoc/Paragraph/Ctrl.cpp
 @@ -48,11 +48,11 @@
@@ -3266,7 +3329,7 @@ index a54c4d0f47..9a6a53eb4d 100644
  {
  	if (nullptr == pFirstCtrl || nullptr == pSecondCtrl)
 diff --git a/HwpFile/HwpDoc/Paragraph/Ctrl.h b/HwpFile/HwpDoc/Paragraph/Ctrl.h
-index 1259379d25..3339b84151 100644
+index 1259379d..3339b841 100644
 --- a/HwpFile/HwpDoc/Paragraph/Ctrl.h
 +++ b/HwpFile/HwpDoc/Paragraph/Ctrl.h
 @@ -67,6 +67,10 @@ enum class ECtrlObjectType
@@ -3291,7 +3354,7 @@ index 1259379d25..3339b84151 100644
  	static CCtrl* GetCtrl(CXMLReader& oReader, EHanType eType);
  };
 diff --git a/HwpFile/HwpDoc/Paragraph/CtrlAutoNumber.cpp b/HwpFile/HwpDoc/Paragraph/CtrlAutoNumber.cpp
-index 88179b738e..f8918cf598 100644
+index 88179b73..f8918cf5 100644
 --- a/HwpFile/HwpDoc/Paragraph/CtrlAutoNumber.cpp
 +++ b/HwpFile/HwpDoc/Paragraph/CtrlAutoNumber.cpp
 @@ -72,7 +72,9 @@ ENumType GetNumType(std::string sValue, EHanType eType)
@@ -3376,7 +3439,7 @@ index 88179b738e..f8918cf598 100644
 +}
  }
 diff --git a/HwpFile/HwpDoc/Paragraph/CtrlAutoNumber.h b/HwpFile/HwpDoc/Paragraph/CtrlAutoNumber.h
-index 3109982956..07c572f8d5 100644
+index 31099829..07c572f8 100644
 --- a/HwpFile/HwpDoc/Paragraph/CtrlAutoNumber.h
 +++ b/HwpFile/HwpDoc/Paragraph/CtrlAutoNumber.h
 @@ -63,6 +63,11 @@ class CCtrlAutoNumber : public CCtrl
@@ -3415,7 +3478,7 @@ index 3109982956..07c572f8d5 100644
  }
  
 diff --git a/HwpFile/HwpDoc/Paragraph/CtrlCommon.cpp b/HwpFile/HwpDoc/Paragraph/CtrlCommon.cpp
-index 9aad892d47..31469c6a8e 100644
+index 9aad892d..31469c6a 100644
 --- a/HwpFile/HwpDoc/Paragraph/CtrlCommon.cpp
 +++ b/HwpFile/HwpDoc/Paragraph/CtrlCommon.cpp
 @@ -404,6 +404,11 @@ namespace HWP
@@ -3431,7 +3494,7 @@ index 9aad892d47..31469c6a8e 100644
  	{
  		const std::string sNodeName{oReader.GetName()};
 diff --git a/HwpFile/HwpDoc/Paragraph/CtrlCommon.h b/HwpFile/HwpDoc/Paragraph/CtrlCommon.h
-index a142eeabdb..ae1dcab9b3 100644
+index a142eeab..ae1dcab9 100644
 --- a/HwpFile/HwpDoc/Paragraph/CtrlCommon.h
 +++ b/HwpFile/HwpDoc/Paragraph/CtrlCommon.h
 @@ -157,6 +157,7 @@ public:
@@ -3443,7 +3506,7 @@ index a142eeabdb..ae1dcab9b3 100644
  	void ParseChildren(CXMLReader& oReader, EHanType eType);
  
 diff --git a/HwpFile/HwpDoc/Paragraph/CtrlGeneralShape.cpp b/HwpFile/HwpDoc/Paragraph/CtrlGeneralShape.cpp
-index b4a53986c0..251cc5e3b1 100644
+index b4a53986..251cc5e3 100644
 --- a/HwpFile/HwpDoc/Paragraph/CtrlGeneralShape.cpp
 +++ b/HwpFile/HwpDoc/Paragraph/CtrlGeneralShape.cpp
 @@ -51,6 +51,8 @@
@@ -3511,7 +3574,7 @@ index b4a53986c0..251cc5e3b1 100644
  	// CHWPPargraph* pLatestParagraph = nullptr;
  
 diff --git a/HwpFile/HwpDoc/Paragraph/CtrlGeneralShape.h b/HwpFile/HwpDoc/Paragraph/CtrlGeneralShape.h
-index 78752da65e..aabbcd555f 100644
+index 78752da6..aabbcd55 100644
 --- a/HwpFile/HwpDoc/Paragraph/CtrlGeneralShape.h
 +++ b/HwpFile/HwpDoc/Paragraph/CtrlGeneralShape.h
 @@ -116,6 +116,16 @@ public:
@@ -3532,7 +3595,7 @@ index 78752da65e..aabbcd555f 100644
  	static int ParseListHeaderApend(CCtrlGeneralShape& oObj, int nSize, CHWPStream& oBuffer, int nOff, int nVersion);
  	static int ParseCtrl(CCtrlGeneralShape& oObj, int nSize, CHWPStream& oBuffer, int nOff, int nVersion);
 diff --git a/HwpFile/HwpDoc/Paragraph/CtrlObjElement.cpp b/HwpFile/HwpDoc/Paragraph/CtrlObjElement.cpp
-index 0ceb4c83d1..1204683584 100644
+index 0ceb4c83..12046835 100644
 --- a/HwpFile/HwpDoc/Paragraph/CtrlObjElement.cpp
 +++ b/HwpFile/HwpDoc/Paragraph/CtrlObjElement.cpp
 @@ -269,6 +269,16 @@ int CCtrlObjElement::GetOrgHeight() const
@@ -3553,7 +3616,7 @@ index 0ceb4c83d1..1204683584 100644
  {
  	if (0 != m_nCurWidth)
 diff --git a/HwpFile/HwpDoc/Paragraph/CtrlObjElement.h b/HwpFile/HwpDoc/Paragraph/CtrlObjElement.h
-index b8c8d04c1e..f0e5d5ad58 100644
+index b8c8d04c..f0e5d5ad 100644
 --- a/HwpFile/HwpDoc/Paragraph/CtrlObjElement.h
 +++ b/HwpFile/HwpDoc/Paragraph/CtrlObjElement.h
 @@ -96,6 +96,11 @@ public:
@@ -3569,7 +3632,7 @@ index b8c8d04c1e..f0e5d5ad58 100644
  	int GetFinalHeight() const;
  
 diff --git a/HwpFile/HwpDoc/Paragraph/HWPPargraph.cpp b/HwpFile/HwpDoc/Paragraph/HWPPargraph.cpp
-index 65e5d16d03..2ffeee8bbd 100644
+index 65e5d16d..2ffeee8b 100644
 --- a/HwpFile/HwpDoc/Paragraph/HWPPargraph.cpp
 +++ b/HwpFile/HwpDoc/Paragraph/HWPPargraph.cpp
 @@ -60,12 +60,25 @@
@@ -3733,7 +3796,7 @@ index 65e5d16d03..2ffeee8bbd 100644
  	m_arP[unIndex] = pCtrl;
  
 diff --git a/HwpFile/HwpDoc/Paragraph/HWPPargraph.h b/HwpFile/HwpDoc/Paragraph/HWPPargraph.h
-index 79906eb7cf..54cc22e457 100644
+index 79906eb7..54cc22e4 100644
 --- a/HwpFile/HwpDoc/Paragraph/HWPPargraph.h
 +++ b/HwpFile/HwpDoc/Paragraph/HWPPargraph.h
 @@ -62,6 +62,11 @@ class CHWPPargraph : public IRef
@@ -3749,10 +3812,10 @@ index 79906eb7cf..54cc22e457 100644
  public:
  	CHWPPargraph();
 diff --git a/HwpFile/HwpDoc/Paragraph/LineSeg.cpp b/HwpFile/HwpDoc/Paragraph/LineSeg.cpp
-index 21715db7d9..07ea16580f 100644
+index 21715db7..8499b135 100644
 --- a/HwpFile/HwpDoc/Paragraph/LineSeg.cpp
 +++ b/HwpFile/HwpDoc/Paragraph/LineSeg.cpp
-@@ -52,6 +52,24 @@ CLineSeg::CLineSeg(int nTagNum, int nLevel, int nSize, CHWPStream& oBuffer, int
+@@ -52,16 +52,34 @@ CLineSeg::CLineSeg(int nTagNum, int nLevel, int nSize, CHWPStream& oBuffer, int
  	oBuffer.ReadInt(m_nLineTag);
  	m_bIsHeadingApplied = CHECK_FLAG(m_nLineTag >> 21, 0x01);
  
@@ -3777,7 +3840,20 @@ index 21715db7d9..07ea16580f 100644
  	oBuffer.Skip(nSize - oBuffer.GetDistanceToLastPos(true));
  }
  
-@@ -73,4 +91,43 @@ int CLineSeg::GetLineSpacing() const
+ CLineSeg::CLineSeg(CXMLReader& oReader)
+ {
+-	//TODO:: Implement
+-
+ 	START_READ_ATTRIBUTES(oReader)
+ 	{
+-		if ("spacing" == sAttributeName)
++		if ("vertsize" == sAttributeName)
++			m_nLineHeight = oReader.GetInt();
++		else if ("spacing" == sAttributeName)
+ 			m_nLineSpacing = oReader.GetInt();
+ 		else if ("textheight" == sAttributeName)
+ 			m_nTextHeight = oReader.GetInt();
+@@ -73,4 +91,45 @@ int CLineSeg::GetLineSpacing() const
  {
  	return m_nLineSpacing;
  }
@@ -3794,7 +3870,8 @@ index 21715db7d9..07ea16580f 100644
 +
 +int CLineSeg::GetLinePitch() const
 +{
-+	return m_nLineHeight + m_nLineSpacing;
++	const long long nPitch = static_cast<long long>(m_nLineHeight) + m_nLineSpacing;
++	return (0 < nPitch && nPitch <= 32767LL * 5) ? static_cast<int>(nPitch) : 0;
 +}
 +
 +int CLineSeg::GetSegmentCount() const
@@ -3805,6 +3882,7 @@ index 21715db7d9..07ea16580f 100644
 +void CLineSeg::AddLineStart(int nTextPos)
 +{
 +	m_arLineStarts.push_back(nTextPos);
++	m_nSegmentCount = static_cast<int>(m_arLineStarts.size());
 +}
 +
 +bool CLineSeg::OnSameLine(int nFirstPos, int nSecondPos) const
@@ -3822,7 +3900,7 @@ index 21715db7d9..07ea16580f 100644
 +}
  }
 diff --git a/HwpFile/HwpDoc/Paragraph/LineSeg.h b/HwpFile/HwpDoc/Paragraph/LineSeg.h
-index feea7b6717..137d285970 100644
+index feea7b67..137d2859 100644
 --- a/HwpFile/HwpDoc/Paragraph/LineSeg.h
 +++ b/HwpFile/HwpDoc/Paragraph/LineSeg.h
 @@ -43,21 +43,44 @@ namespace HWP
@@ -3881,7 +3959,7 @@ index feea7b6717..137d285970 100644
  }
  
 diff --git a/OOXML/Binary/Document/BinReader/BinaryReaderD.cpp b/OOXML/Binary/Document/BinReader/BinaryReaderD.cpp
-index 3afccca98e..020526eda2 100644
+index 3afccca9..020526ed 100644
 --- a/OOXML/Binary/Document/BinReader/BinaryReaderD.cpp
 +++ b/OOXML/Binary/Document/BinReader/BinaryReaderD.cpp
 @@ -1,4 +1,4 @@
@@ -3933,7 +4011,7 @@ index 3afccca98e..020526eda2 100644
  	{
  		BYTE jc = m_oBufferedStream.GetUChar();
 diff --git a/OOXML/Binary/Document/BinReader/DocumentWriter.cpp b/OOXML/Binary/Document/BinReader/DocumentWriter.cpp
-index b6924df763..f76fec8811 100644
+index b6924df7..f76fec88 100644
 --- a/OOXML/Binary/Document/BinReader/DocumentWriter.cpp
 +++ b/OOXML/Binary/Document/BinReader/DocumentWriter.cpp
 @@ -73,7 +73,8 @@ xmlns:w16cid=\"http://schemas.microsoft.com/office/word/2016/wordml/cid\" \
@@ -3957,7 +4035,7 @@ index b6924df763..f76fec8811 100644
  			oFile.WriteStringUTF8(m_oBackground.GetData());
  
 diff --git a/OOXML/Binary/Document/BinReader/HeaderFooterWriter.h b/OOXML/Binary/Document/BinReader/HeaderFooterWriter.h
-index d199c9b3ca..a08e719384 100644
+index d199c9b3..a08e7193 100644
 --- a/OOXML/Binary/Document/BinReader/HeaderFooterWriter.h
 +++ b/OOXML/Binary/Document/BinReader/HeaderFooterWriter.h
 @@ -58,7 +58,8 @@ xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" \
@@ -3971,7 +4049,7 @@ index d199c9b3ca..a08e719384 100644
  	static  std::wstring g_string_hdr_Start = g_string_xml_start + L"<w:hdr " + g_string_xmlns;
  	static  std::wstring g_string_hdr_End = L"</w:hdr>";
 diff --git a/OOXML/Binary/Document/BinReader/ReaderClasses.cpp b/OOXML/Binary/Document/BinReader/ReaderClasses.cpp
-index 963856b994..27c54407be 100644
+index 963856b9..27c54407 100644
 --- a/OOXML/Binary/Document/BinReader/ReaderClasses.cpp
 +++ b/OOXML/Binary/Document/BinReader/ReaderClasses.cpp
 @@ -1256,7 +1256,7 @@ allowOverlap=\"1\">";
@@ -3993,7 +4071,7 @@ index 963856b994..27c54407be 100644
  		sRes += tblPrChange;
  		sRes += L"</w:tblPr>";
 diff --git a/OOXML/Binary/Document/BinReader/ReaderClasses.h b/OOXML/Binary/Document/BinReader/ReaderClasses.h
-index c40877c4c9..12c40f38d4 100644
+index c40877c4..12c40f38 100644
 --- a/OOXML/Binary/Document/BinReader/ReaderClasses.h
 +++ b/OOXML/Binary/Document/BinReader/ReaderClasses.h
 @@ -449,6 +449,7 @@ public:
@@ -4005,7 +4083,7 @@ index c40877c4c9..12c40f38d4 100644
  	std::wstring Style;
  	std::wstring Props;
 diff --git a/OOXML/Binary/Document/BinWriter/BinReaderWriterDefines.h b/OOXML/Binary/Document/BinWriter/BinReaderWriterDefines.h
-index 3dd5791c0a..72fa258e86 100644
+index 3dd5791c..72fa258e 100644
 --- a/OOXML/Binary/Document/BinWriter/BinReaderWriterDefines.h
 +++ b/OOXML/Binary/Document/BinWriter/BinReaderWriterDefines.h
 @@ -1,4 +1,4 @@
@@ -4042,7 +4120,7 @@ index 3dd5791c0a..72fa258e86 100644
  	namespace c_oSerProp_rPrType{enum c_oSerProp_rPrType
  	{
 diff --git a/OOXML/Binary/Document/BinWriter/BinaryWriterD.cpp b/OOXML/Binary/Document/BinWriter/BinaryWriterD.cpp
-index 3c6f3ff047..9d8981b7c8 100644
+index 3c6f3ff0..9d8981b7 100644
 --- a/OOXML/Binary/Document/BinWriter/BinaryWriterD.cpp
 +++ b/OOXML/Binary/Document/BinWriter/BinaryWriterD.cpp
 @@ -1,4 +1,4 @@
@@ -4097,7 +4175,7 @@ index 3c6f3ff047..9d8981b7c8 100644
  	{
  		nCurPos = m_oBcw.WriteItemStart(c_oSerProp_tblPrType::tblOverlap);
 diff --git a/OOXML/DocxFormat/Logic/ParagraphProperty.cpp b/OOXML/DocxFormat/Logic/ParagraphProperty.cpp
-index ce1298e152..b9e7f9265a 100644
+index ce1298e1..b9e7f926 100644
 --- a/OOXML/DocxFormat/Logic/ParagraphProperty.cpp
 +++ b/OOXML/DocxFormat/Logic/ParagraphProperty.cpp
 @@ -516,6 +516,20 @@ namespace OOX
@@ -4199,7 +4277,7 @@ index ce1298e152..b9e7f9265a 100644
  			return oProperties;
  		}
 diff --git a/OOXML/DocxFormat/Logic/ParagraphProperty.h b/OOXML/DocxFormat/Logic/ParagraphProperty.h
-index b358ef500f..c28e1407e1 100644
+index b358ef50..c28e1407 100644
 --- a/OOXML/DocxFormat/Logic/ParagraphProperty.h
 +++ b/OOXML/DocxFormat/Logic/ParagraphProperty.h
 @@ -266,6 +266,18 @@ namespace OOX
@@ -4222,7 +4300,7 @@ index b358ef500f..c28e1407e1 100644
  	} // namespace Logic
  } // namespace OOX
 diff --git a/OOXML/DocxFormat/Logic/TableProperty.cpp b/OOXML/DocxFormat/Logic/TableProperty.cpp
-index 8a905a7a28..62a6a5f0d8 100644
+index 8a905a7a..62a6a5f0 100644
 --- a/OOXML/DocxFormat/Logic/TableProperty.cpp
 +++ b/OOXML/DocxFormat/Logic/TableProperty.cpp
 @@ -1104,6 +1104,9 @@ namespace OOX
@@ -4305,7 +4383,7 @@ index 8a905a7a28..62a6a5f0d8 100644
  				oProperties.m_oTblLayout = Merge( oPrev.m_oTblLayout,            oCurrent.m_oTblLayout );
  				oProperties.m_oTblLook = Merge( oPrev.m_oTblLook,            oCurrent.m_oTblLook );
 diff --git a/OOXML/DocxFormat/Logic/TableProperty.h b/OOXML/DocxFormat/Logic/TableProperty.h
-index 84147b6b6b..faa44209e6 100644
+index 84147b6b..faa44209 100644
 --- a/OOXML/DocxFormat/Logic/TableProperty.h
 +++ b/OOXML/DocxFormat/Logic/TableProperty.h
 @@ -354,6 +354,16 @@ namespace OOX
@@ -4326,7 +4404,7 @@ index 84147b6b6b..faa44209e6 100644
  
  	} // namespace Logic
 diff --git a/X2tConverter/src/ASCConverters.cpp b/X2tConverter/src/ASCConverters.cpp
-index 78fdbab89d..b8b4437cce 100644
+index 78fdbab8..b8b4437c 100644
 --- a/X2tConverter/src/ASCConverters.cpp
 +++ b/X2tConverter/src/ASCConverters.cpp
 @@ -60,6 +60,10 @@
@@ -4356,7 +4434,7 @@ index 78fdbab89d..b8b4437cce 100644
  			{
  				nRes = docx_dir2txt(sFromWithChanges, sTo, params, convertParams);
 diff --git a/X2tConverter/src/ASCConverters.h b/X2tConverter/src/ASCConverters.h
-index 49dd28f0cb..adc22cb29a 100644
+index 49dd28f0..adc22cb2 100644
 --- a/X2tConverter/src/ASCConverters.h
 +++ b/X2tConverter/src/ASCConverters.h
 @@ -262,6 +262,10 @@ namespace NExtractTools
@@ -4372,7 +4450,7 @@ index 49dd28f0cb..adc22cb29a 100644
  	DECLARE_CONVERT_FUNC(pptx2odp);
 diff --git a/X2tConverter/src/lib/hwp_model.h b/X2tConverter/src/lib/hwp_model.h
 new file mode 100644
-index 0000000000..14173d154e
+index 00000000..14173d15
 --- /dev/null
 +++ b/X2tConverter/src/lib/hwp_model.h
 @@ -0,0 +1,553 @@
@@ -4931,7 +5009,7 @@ index 0000000000..14173d154e
 +#endif // HWP_MODEL_H
 diff --git a/X2tConverter/src/lib/hwp_readdocx.h b/X2tConverter/src/lib/hwp_readdocx.h
 new file mode 100644
-index 0000000000..d711ce90df
+index 00000000..d711ce90
 --- /dev/null
 +++ b/X2tConverter/src/lib/hwp_readdocx.h
 @@ -0,0 +1,2546 @@
@@ -7483,7 +7561,7 @@ index 0000000000..d711ce90df
 +#endif // HWP_READDOCX_H
 diff --git a/X2tConverter/src/lib/hwp_write.h b/X2tConverter/src/lib/hwp_write.h
 new file mode 100644
-index 0000000000..17d5bda1af
+index 00000000..17d5bda1
 --- /dev/null
 +++ b/X2tConverter/src/lib/hwp_write.h
 @@ -0,0 +1,1699 @@
@@ -9188,7 +9266,7 @@ index 0000000000..17d5bda1af
 +#endif // HWP_WRITE_H
 diff --git a/X2tConverter/src/lib/hwpx.h b/X2tConverter/src/lib/hwpx.h
 new file mode 100644
-index 0000000000..e90ad8204c
+index 00000000..e90ad820
 --- /dev/null
 +++ b/X2tConverter/src/lib/hwpx.h
 @@ -0,0 +1,927 @@

@@ -6,6 +6,8 @@ Mac에서 HWP와 HWPX 문서를 열고 편집해 같은 형식으로 저장하�
 
 [macOS 설치 파일](https://quetta-soft.com/office/#install)을 받을 수 있습니다. 설치 전 [설치 파일의 SHA-256](INSTALLER-SHA256.txt)과 내려받은 파일의 해시를 비교할 수 있습니다. macOS에서는 `shasum -a 256 파일명`, Windows PowerShell에서는 `Get-FileHash -Algorithm SHA256 파일명`을 사용합니다.
 
+**Mac 9.6.10**은 HWPX의 줄 높이와 그림이 차지하는 공간을 반영합니다. 표 뒤에서 쪽을 나눌 때 불필요한 빈 줄이 생기는 문제도 수정했습니다. [테스트 범위](BUILD-VERIFICATION.md)
+
 **Mac 9.6.9**의 시작 탭에는 QUETTA OFFICE가 표시됩니다. 왼쪽 **도움말 및 라이선스**에서 HWP 도움말과 저작권 고지를 확인할 수 있습니다. 내부 테스트용 임시 문서와 폴더는 최근 목록에서 숨깁니다.
 
 **Mac 9.6.8**은 HWP·HWPX의 연속된 표 사이에 자동으로 생기던 빈 줄을 줄이고 PDF를 빠르게 스크롤할 때 지나가는 페이지의 렌더링을 미룹니다. macOS 종료 처리도 보완했습니다. Intel 9.6.7 r1 사용자는 외부 오류 보고 스크립트를 제거한 최신 버전으로 업데이트하세요. [검증 범위와 알려진 제한](BUILD-VERIFICATION.md)을 확인하세요.
@@ -82,12 +84,12 @@ Invoke-WebRequest -Uri https://nodejs.org/dist/v26.14.0/win-x64/node.exe -OutFil
 
 Windows 패치는 9.6.6 빌드 작업 폴더에서 추출한 변경을 바탕으로 만들었습니다. 자동 생성 파일과 사내 업데이트 설정을 제외했고 원본 저작권 표기를 보존했습니다. 사전 빌드된 편집기, 서명용 인증서, 운영 서비스의 키는 저장소에 없습니다.
 
-## Windows x64 네이티브 호스트 9.6.7.0
+## Windows x64 네이티브 호스트 9.6.10.0
 
 Microsoft Store에 이름을 예약한 개발판입니다. 아직 설치할 수 없습니다. 기존 EXE판의 자동 업데이트나 설정 이전은 지원하지 않습니다. 문서 편집기를 Win32 창에서 실행하며 기존 커뮤니티판과 기능 범위가 다릅니다.
 
 1. 위 Windows 빌드에서 `python windows/prepare.py work`까지 진행합니다. Visual Studio 2022 Community C++ 도구와 Windows SDK, Python의 Pillow, pefile, python-docx가 필요합니다.
-2. core 작업 트리에 `windows-native/hwp-inline.patch`를 한 번만 적용한 뒤 Windows x64용 HWPFile.dll을 다시 빌드합니다. 같은 변경을 이미 포함한 경우 중복 적용하지 않습니다.
+2. 저장소 루트에서 `git -C work/core apply ../../windows-native/hwp-inline.patch`와 `git -C work/core apply --ignore-space-change ../../windows-native/hwpx-pagination.patch`를 순서대로 실행한 뒤 Windows x64용 HWPFile.dll을 다시 빌드합니다. 같은 변경을 이미 포함한 경우 중복 적용하지 않습니다.
 3. 저장소 루트에서 다음 명령을 실행합니다. 출력 경로는 새 디렉터리여야 합니다. MakeAppx.exe를 PATH에 추가하고 네 개의 PowerShell 변수에는 본인이 예약한 제품의 정보를 사용합니다.
 
 ```powershell

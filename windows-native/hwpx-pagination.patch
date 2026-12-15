@@ -1,0 +1,164 @@
+--- a/HwpFile/HwpDoc/Conversion/ConversionState.h
++++ b/HwpFile/HwpDoc/Conversion/ConversionState.h
+@@ -100,6 +100,7 @@
+ 	// The effective per-paragraph form of the flag above: HWP puts line spacing *between*
+ 	// lines, so the very last line of a cell contributes its height but not its leading.
+ 	bool m_bDropTrailingLineSpacing;
++	bool m_bInlinePictureLine = false;
+ 	// Vertical space (twips) an in-flow table's bottom outer margin still owes the flow.
+ 	// It is held back until something actually follows the table, so a table that ends a
+ 	// page cannot push an empty spacer onto a new one.
+--- a/HwpFile/HwpDoc/Conversion/Converter2OOXML.cpp
++++ b/HwpFile/HwpDoc/Conversion/Converter2OOXML.cpp
+@@ -639,7 +639,7 @@
+ 	if (0 >= nPitch || 0 >= nHeight)
+ 		return 0;
+ 
+-	if (MAX_TEXT_LINE_HEIGHT_HWPUNIT < nHeight)
++	if (MAX_TEXT_LINE_HEIGHT_HWPUNIT < nHeight && !oState.m_bInlinePictureLine)
+ 		return 0;
+ 
+ 	// HWP charges a line's leading to the *gap* below it, so the last line of a cell adds
+@@ -819,6 +819,8 @@
+ 	const int  nSavedLinePitch   = oState.m_nLinePitchHWPU;
+ 	const int  nSavedLineHeight  = oState.m_nLineHeightHWPU;
+ 	const int  nSavedLineSegCnt  = oState.m_nLineSegCount;
++	const bool bSavedPictureLine = oState.m_bInlinePictureLine;
++	oState.m_bInlinePictureLine = false;
+ 	const bool bSavedDropTrailing= oState.m_bDropTrailingLineSpacing;
+ 	const CLineSeg* pLineSeg = pParagraph->GetLineSeg();
+ 
+@@ -847,6 +849,45 @@
+ 	bool bAfterInlineTable = false;
+ 
+ 	const VECTOR<const CCtrl*> arCtrls = pParagraph->GetCtrls();
++
++	// Use the recorded pitch for a single picture line only when the inline
++	// extent agrees with the layout cache. A font-derived line can be shorter.
++	if (EHanType::HWPX == m_pContext->GetType() && !oState.m_bInTable && !oState.m_bInTextBox &&
++	    oState.m_nLineSegCount == 1 && oState.m_nLineHeightHWPU > MAX_TEXT_LINE_HEIGHT_HWPUNIT &&
++	    oState.m_nLinePitchHWPU >= oState.m_nLineHeightHWPU)
++	{
++		for (const CCtrl* pItem : arCtrls)
++		{
++			if (!pItem || (pItem->GetCtrlType() == ECtrlObjectType::ParaText &&
++			              IsBlankText(static_cast<const CParaText*>(pItem)->GetText())) ||
++			    (pItem->GetCtrlType() == ECtrlObjectType::Character &&
++			     static_cast<const CCtrlCharacter*>(pItem)->GetType() == ECtrlCharType::PARAGRAPH_BREAK))
++				continue;
++			const auto* pPic = dynamic_cast<const CCtrlShapePic*>(pItem);
++			if (!pPic || oState.m_bInlinePictureLine || !pPic->GetTreatAsChar() ||
++			    pPic->GetFinalHeight() != oState.m_nLineHeightHWPU)
++			{
++				oState.m_bInlinePictureLine = false;
++				break;
++			}
++			oState.m_bInlinePictureLine = true;
++		}
++	}
++
++	// An inline table can occupy the first line of a mixed HWPX paragraph.
++	// Its height is not the line pitch of captions and drawings after it.
++	if (EHanType::HWPX == m_pContext->GetType() && oState.m_nLineSegCount > 1)
++	{
++		for (const CCtrl* pItem : arCtrls)
++		{
++			if (pItem && ECtrlObjectType::Table == pItem->GetCtrlType() &&
++			    static_cast<const CCtrlTable*>(pItem)->GetTreatAsChar())
++			{
++				oState.m_nLinePitchHWPU = 0;
++				break;
++			}
++		}
++	}
+ 
+ 	for (size_t unCtrlIndex = 0; unCtrlIndex < arCtrls.size(); ++unCtrlIndex)
+ 	{
+@@ -965,6 +1006,7 @@
+ 	oState.m_nLineHeightHWPU = nSavedLineHeight;
+ 	oState.m_nLineSegCount   = nSavedLineSegCnt;
+ 	oState.m_bDropTrailingLineSpacing = bSavedDropTrailing;
++	oState.m_bInlinePictureLine = bSavedPictureLine;
+ }
+ 
+ void CConverter2OOXML::WriteParagraphProperties(short shParaShapeID, short shParaStyleID, NSStringUtils::CStringBuilder& oBuilder, TConversionState& oState)
+@@ -1291,7 +1333,8 @@
+ 		pTable->GetTreatAsChar() && !oState.m_bInTable && !oState.m_bInTextBox &&
+ 		!bSharesLineWithNext && !oState.m_nPendingSpacerTwips &&
+ 		0 == pTable->GetTopOutMargin() &&
+-		TConversionState::EBreakType::None == oState.m_eBreakType;
++		(TConversionState::EBreakType::None == oState.m_eBreakType ||
++		 TConversionState::EBreakType::Page == oState.m_eBreakType);
+ 	if (TConversionState::TLastNode::ELastNodeType::Table == oState.m_oLastNode.m_eType && !bTouchingInline)
+ 	{
+ 		// OOXML needs a paragraph between two adjacent tables. This one stands in for the
+@@ -1330,6 +1373,9 @@
+ 	if (TConversionState::EBreakType::None != oState.m_eBreakType)
+ 	{
+ 		oBuilder.WriteString(L"<w:p>");
++		// The break itself separates the tables. Avoid a normal-height text line.
++		if (bTouchingInline && TConversionState::EBreakType::Page == oState.m_eBreakType)
++			oBuilder.WriteString(L"<w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1\" w:lineRule=\"exact\"/></w:pPr>");
+ 		FlushPendingBreak(oBuilder, oState);
+ 		oBuilder.WriteString(L"</w:p>");
+ 	}
+@@ -3199,7 +3245,23 @@
+ 
+ 		oBuilder.WriteString(L"<w:r>");
+ 
+-		WriteRunnerStyle(shCharShapeID, oBuilder, oState, oExternalStyle, bSpacesOnly ? nSpaceExtra : 0);
++		int nExtra = bSpacesOnly ? nSpaceExtra : 0;
++		// HWPX can tighten interword spaces to keep a cell on one line.
++		// Do not expand that gap back to half an em. Preserve indents and padding.
++		if (nExtra > 0 && oState.m_bInTable && 1 == oState.m_nLineSegCount &&
++		    EHanType::HWPX == m_pContext->GetType() && unChunkStart > 0 &&
++		    unChunkEnd < wsText.size() && wsChunk.size() == 1)
++		{
++			const auto* pShape = dynamic_cast<const CHWPRecordParaShape*>(m_pContext->GetParaShape(shParaShapeID));
++			if (pShape && pShape->GetCondense() > 0)
++			{
++				const int nAllowed = static_cast<int>(static_cast<long long>(oState.m_nLineHeightHWPU) *
++				    (std::min)(100, static_cast<int>(pShape->GetCondense())) / 1000);
++				if (nAllowed > 0)
++					nExtra -= (std::min)(nExtra, nAllowed);
++			}
++		}
++		WriteRunnerStyle(shCharShapeID, oBuilder, oState, oExternalStyle, nExtra);
+ 
+ 		oBuilder.WriteString(L"<w:t");
+ 
+--- a/HwpFile/HwpDoc/Paragraph/LineSeg.cpp
++++ b/HwpFile/HwpDoc/Paragraph/LineSeg.cpp
+@@ -75,11 +75,11 @@
+ 
+ CLineSeg::CLineSeg(CXMLReader& oReader)
+ {
+-	//TODO:: Implement
+-
+ 	START_READ_ATTRIBUTES(oReader)
+ 	{
+-		if ("spacing" == sAttributeName)
++		if ("vertsize" == sAttributeName)
++			m_nLineHeight = oReader.GetInt();
++		else if ("spacing" == sAttributeName)
+ 			m_nLineSpacing = oReader.GetInt();
+ 		else if ("textheight" == sAttributeName)
+ 			m_nTextHeight = oReader.GetInt();
+@@ -104,7 +104,8 @@
+ 
+ int CLineSeg::GetLinePitch() const
+ {
+-	return m_nLineHeight + m_nLineSpacing;
++	const long long nPitch = static_cast<long long>(m_nLineHeight) + m_nLineSpacing;
++	return (0 < nPitch && nPitch <= 32767LL * 5) ? static_cast<int>(nPitch) : 0;
+ }
+ 
+ int CLineSeg::GetSegmentCount() const
+@@ -115,6 +116,7 @@
+ void CLineSeg::AddLineStart(int nTextPos)
+ {
+ 	m_arLineStarts.push_back(nTextPos);
++	m_nSegmentCount = static_cast<int>(m_arLineStarts.size());
+ }
+ 
+ bool CLineSeg::OnSameLine(int nFirstPos, int nSecondPos) const

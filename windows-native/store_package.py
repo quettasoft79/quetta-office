@@ -23,7 +23,7 @@ base = args.build.resolve()
 audit(base / 'stage')
 if not args.publisher.startswith('CN='):
     parser.error('Copy the full publisher identity from Partner Center.')
-output = base / 'out' / 'QuettaOffice-9.6.7.0-x64.msix'
+output = base / 'out' / 'QuettaOffice-9.6.10.0-x64.msix'
 output.parent.mkdir(exist_ok=True)
 if output.exists():
     raise SystemExit('Move the previous MSIX before building.')
@@ -33,7 +33,7 @@ manifest = f"""<?xml version="1.0" encoding="utf-8"?>
  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
  IgnorableNamespaces="uap rescap">
- <Identity Name={quoteattr(args.identity)} Publisher={quoteattr(args.publisher)} Version="9.6.7.0" ProcessorArchitecture="x64"/>
+ <Identity Name={quoteattr(args.identity)} Publisher={quoteattr(args.publisher)} Version="9.6.10.0" ProcessorArchitecture="x64"/>
  <Properties>
   <DisplayName>{escape(args.display_name)}</DisplayName>
   <PublisherDisplayName>{escape(args.publisher_name)}</PublisherDisplayName>
