@@ -16,6 +16,16 @@ esac
 
 BASE="${2:-${BIN%/Contents/MacOS/ONLYOFFICE}}"
 [ -d "$BASE/Contents/Resources/editors" ] || { echo "Missing base editors" >&2; exit 1; }
+# A legacy Intel bundle can carry an outbound error reporter.
+python3 - "$BASE/Contents/Resources/editors" <<'PYTHON'
+from pathlib import Path
+import sys
+for path in Path(sys.argv[1]).rglob('*'):
+    if path.name == 'quetta-sentry.js' or (
+        path.suffix.lower() == '.html' and b'quetta-sentry.js' in path.read_bytes()
+    ):
+        sys.exit('Legacy error reporter detected. Use a clean Xcode app.')
+PYTHON
 WORK="$(mktemp -d "$ROOT/stage-$ARCH.XXXXXX")"
 APP="$WORK/Quetta Office.app"
 ditto "$BASE" "$APP"

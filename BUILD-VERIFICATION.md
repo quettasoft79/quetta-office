@@ -12,13 +12,13 @@
 
 Intel r1의 문서, 스프레드시트, 프레젠테이션, PDF, Visio 편집기에서 오류가 발생하면 오류 메시지, 파일명, 행과 열, 호출 경로, 브라우저와 운영체제 정보 등이 외부로 전송될 수 있습니다. 오류 메시지에 민감한 정보가 포함될 수 있습니다. 실제 전송 여부는 확인하지 못했습니다. Apple Silicon과 Windows r1의 비교 대상에서는 같은 스크립트를 발견하지 못했습니다.
 
-[기존 오류 보고 코드](releases/intel-9.6.7-r1/quetta-sentry.js)는 운영 키와 수집 주소, 프로젝트 주석을 제거하고 키가 비어 있으면 즉시 종료하도록 변경했습니다. 기존 설치본에는 이 변경이 적용되지 않습니다. 새 빌드에 이 보관용 파일을 복사할 필요가 없습니다.
+[기존 오류 보고 코드](releases/intel-9.6.7-r1/quetta-sentry.js)는 운영 키와 수집 주소, 프로젝트 주석을 제거하고 키가 비어 있으면 즉시 종료하도록 변경했습니다. 기존 설치본에는 이 변경이 적용되지 않습니다. Mac 패키징 스크립트는 기존 번들에 해당 파일이나 HTML 참조가 남아 있으면 중단합니다.
 
 기존 파일은 editors/web-apps/apps 아래 documenteditor, spreadsheeteditor, presentationeditor, pdfeditor, visioeditor 각각의 main/index.html에서 같은 폴더의 quetta-sentry.js를 불러옵니다. 원래 스크립트 5개의 SHA-256은 모두 `811b107bc7f39ee45dcedc1af1253054cee711097b093fc90976d46d8411638c`입니다.
 
 ## Windows x64 9.6.6 r1
 
-패키징 폴더의 DesktopEditors.exe, ascdocumentscore.dll, x2t.exe, HWPFile.dll 및 두 편집기 JS 파일을 기존 빌드 출력과 대조했습니다. 공개 서버와 MinIO, SharePoint 공급자 코드도 줄바꿈을 정규화해 비교했습니다. 이 검사는 전체 엔진을 공개 소스로 다시 컴파일한 결과를 보장하지 않습니다.
+패키징 폴더의 DesktopEditors.exe, ascdocumentscore.dll, x2t.exe, HWPFile.dll 및 두 편집기 JS 파일을 기존 빌드 출력과 대조했습니다. 공개 서버와 MinIO, SharePoint 공급자 코드도 줄바꿈을 정규화해 비교했습니다. 공개 커밋 218093e에서 기존 빌드 출력을 사용해 Windows용 패키징을 실행했고 Inno Setup으로 634,946,383바이트의 테스트 설치 파일을 생성했습니다. 이 파일은 배포하지 않았습니다. 이 검사는 전체 엔진을 공개 소스로 다시 컴파일한 결과를 보장하지 않습니다.
 
 ## 이후 개발 빌드
 
