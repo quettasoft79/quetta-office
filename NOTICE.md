@@ -24,3 +24,8 @@ https://github.com/quettasoft79/quetta-office
 
 HWPX는 OWPML 기반 문서 형식입니다. Quetta Office는 한글과컴퓨터와 독립적으로 개발한 수정판이며 한글과컴퓨터의 공식 제품이 아닙니다.
 한컴의 파일 형식 안내 https://www.hancom.com/support/downloadCenter/hwpOwpml
+
+## Node.js 26.14.0
+
+클라우드 서비스에 사용하는 Node.js의 저작권 및 라이선스는 quetta-cloud/Node-LICENSE.txt와 공개 저장소의 third-party/Node-LICENSE.txt에 수록합니다.
+원본 소스 https://nodejs.org/dist/v26.14.0/node-v26.14.0.tar.xz

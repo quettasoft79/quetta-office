@@ -1,8 +1,7 @@
 #!/bin/bash
-# Stage a local, unsigned app from an existing complete upstream build.
+# Use the app produced by the local Xcode build unless a base is supplied.
 set -euo pipefail
 ARCH="${1:?arm64 or x86_64}"
-BASE="${2:?path to built desktop app}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$HERE/work"
 MB="$HERE/mcp-bridge"
@@ -15,6 +14,7 @@ case "$ARCH" in
   *) echo "arch?" >&2; exit 2 ;;
 esac
 
+BASE="${2:-${BIN%/Contents/MacOS/ONLYOFFICE}}"
 [ -d "$BASE/Contents/Resources/editors" ] || { echo "Missing base editors" >&2; exit 1; }
 WORK="$(mktemp -d "$ROOT/stage-$ARCH.XXXXXX")"
 APP="$WORK/Quetta Office.app"
@@ -32,7 +32,7 @@ case "$ARCH" in arm64) CB=mac_arm64 ;; x86_64) CB=mac_64 ;; esac
 CONV="$APP/Contents/Resources/converter"
 [ "$(lipo -archs "$ROOT/core/build/bin/$CB/x2t")" = "$ARCH" ] || { echo "x2t arch mismatch" >&2; exit 1; }
 cp "$ROOT/core/build/bin/$CB/x2t" "$CONV/x2t"
-otool -l "$CONV/x2t" | grep -q "path @executable_path (" || install_name_tool -add_rpath @executable_path "$CONV/x2t"
+otool -l "$CONV/x2t" | grep -F "path @executable_path (" >/dev/null || install_name_tool -add_rpath @executable_path "$CONV/x2t"
 rm -rf "$CONV/HWPFile.framework"
 ditto "$ROOT/core/build/lib/$CB/HWPFile.framework" "$CONV/HWPFile.framework"
 
@@ -55,6 +55,7 @@ plutil -replace "Hangul Document (HWPX)" -string "한글 문서 (HWPX)" "$L"
  tar xzf "node-v26.14.0-$NARCH.tar.gz" "node-v26.14.0-$NARCH/bin/node")
 C="$APP/Contents/Resources/quetta-cloud"
 mkdir -p "$C"
+cp "$HERE/third-party/Node-LICENSE.txt" "$C/"
 cp "$ND/node-v26.14.0-$NARCH/bin/node" "$C/node"; chmod 755 "$C/node"
 ditto "$MB/server" "$C/server"; find "$C" -name .DS_Store -delete
 
@@ -66,4 +67,10 @@ for key in SUEnableAutomaticChecks SUAllowsAutomaticUpdates; do
   plutil -replace "$key" -bool false "$PL"
 done
 if plutil -extract SUFeedURL raw "$PL" >/dev/null 2>&1; then plutil -remove SUFeedURL "$PL"; fi
-echo "Unsigned app: $APP"
+# Re-seal the modified development bundle locally. No distribution identity is needed.
+codesign --force --sign - "$CONV/HWPFile.framework"
+codesign --force --sign - "$CONV/x2t"
+codesign --force --sign - "$C/node"
+codesign --force --sign - --preserve-metadata=entitlements "$APP"
+codesign --verify --deep --strict "$APP"
+echo "Local development app: $APP"

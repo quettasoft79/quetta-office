@@ -8,3 +8,11 @@ __pycache__/
 *.key
 *.pfx
 *.log
+
+/windows/stage/
+/windows/cloud/
+/windows/out/
+/windows/package.config
+/windows/LICENSE
+/windows/NOTICE.md
+/windows/HWP-HELP.txt

@@ -1,13 +1,32 @@
 """Stage local desktop and cloud outputs for the per-user installer."""
 from pathlib import Path
-import json, re, shutil, html, sys, os
+import hashlib, json, re, shutil, html, sys, os
 
 base = Path(__file__).resolve().parent
 source = Path(sys.argv[1]).resolve()
 root = base / 'stage'
+repo = base.parent
+node = source / '_cloud/pkg/node.exe'
+checks = dict(line.split()[::-1] for line in (repo / 'SHASUMS256.txt').read_text().splitlines() if line.strip())
+if not node.is_file() or hashlib.sha256(node.read_bytes()).hexdigest() != checks['win-x64/node.exe']:
+    sys.exit('Missing or unexpected Node.js 26.14.0 x64. See README.md.')
+if root.exists() or (base / 'cloud').exists():
+    sys.exit('Use an empty staging directory.')
+for name in ('LICENSE', 'NOTICE.md', 'HWP-HELP.txt'):
+    shutil.copyfile(repo / name, base / name)
 skip = shutil.ignore_patterns('updatesvc.exe', '*.orig', '*.bak*', '*.pdb', '*.log', '*.key', '*.p12', '*.pfx', 'quetta.js', 'quetta-sentry.js', '*.cer', '*.pem', '__pycache__')
 shutil.copytree(source / 'build_tools/out/win_64/onlyoffice/desktopeditors', root, ignore=skip)
-shutil.copytree(source / '_cloud/pkg', base / 'cloud', ignore=skip)
+if not (root / 'app.ico').exists():
+    shutil.copyfile(source / 'desktop-apps/win-linux/res/icons/desktopeditors.ico', root / 'app.ico')
+cloud = base / 'cloud'
+shutil.copytree(repo / 'mcp-bridge/server', cloud / 'server', ignore=skip)
+shutil.copyfile(node, cloud / 'node.exe')
+shutil.copyfile(repo / 'third-party/Node-LICENSE.txt', cloud / 'Node-LICENSE.txt')
+for provider in ('minio', 'sharepoint'):
+    dest = root / 'providers' / provider
+    if dest.exists():
+        shutil.rmtree(dest)
+    shutil.copytree(repo / 'mcp-bridge/cloud-providers' / provider, dest, ignore=skip)
 (base / 'package.config').write_text('package=exe\n', encoding='ascii')
 for path in root.rglob('*/engine/providers/config.json'):
     providers = json.loads(path.read_text(encoding='utf-8-sig'))

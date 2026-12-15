@@ -7,7 +7,7 @@ exec > "$LOG" 2>&1
 cd "$ROOT/desktop-apps/macos"
 echo "===== XCODEBUILD $(date) ====="
 xcodebuild -project ONLYOFFICE.xcodeproj -scheme ONLYOFFICE-x86_64 -configuration Release \
-  CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
+  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=YES CODE_SIGNING_ALLOWED=YES \
   MACOSX_DEPLOYMENT_TARGET=12.0 \
   -derivedDataPath "$ROOT"/macapp_build
 echo "XCODEBUILD_EXIT=$? $(date)"

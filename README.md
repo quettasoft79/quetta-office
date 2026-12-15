@@ -4,7 +4,7 @@ Mac에서 HWP와 HWPX 문서를 열고 편집해 같은 형식으로 저장하�
 
 [Windows x64 커뮤니티판과 macOS 설치 파일](https://quetta-soft.com/office/#install)을 받을 수 있습니다. Windows 커뮤니티판은 미서명 사용자 설치본이며 시스템 인증서나 자동 업데이트 서비스를 설치하지 않습니다. 설치 전 [설치 파일의 SHA-256](INSTALLER-SHA256.txt)과 내려받은 파일의 해시를 비교할 수 있습니다. macOS에서는 `shasum -a 256 파일명`, Windows PowerShell에서는 `Get-FileHash -Algorithm SHA256 파일명`을 사용합니다.
 
-기존 Mac 9.6.7은 이전 앱 번들을 기반으로 제작했습니다. 공개 패치와 현재 패키징 도구를 사용해 배포된 설치본 전체를 동일하게 재현할 수 있는지는 아직 검증하지 못했습니다.
+**Mac Intel 9.6.7 r1 안내**  편집기 오류가 발생하면 오류 메시지와 호출 경로 등이 외부로 전송될 수 있습니다. [운영체제별 검증 결과와 공개 소스의 차이](BUILD-VERIFICATION.md)를 확인하세요.
 
 ## 주요 기능
 
@@ -43,7 +43,7 @@ python3 bootstrap.py
 
 ## Mac 개발 빌드
 
-1. [ONLYOFFICE build_tools](https://github.com/ONLYOFFICE/build_tools) 절차에 맞춰 Xcode, 아키텍처에 맞는 Qt 5.15.2와 빌드 도구를 준비합니다. work/build_tools에서 desktop 모듈을 구성합니다. 패치가 유지되도록 업데이트를 끕니다. Intel 예시는 다음과 같습니다.
+1. [ONLYOFFICE build_tools](https://github.com/ONLYOFFICE/build_tools) 절차에 맞춰 Xcode, Qt (Intel 5.15.2, Apple Silicon 5.15.19)와 빌드 도구를 준비합니다. work/build_tools에서 desktop 모듈을 구성합니다. 패치가 유지되도록 업데이트를 끕니다. Intel은 아래 명령을 사용합니다. Apple Silicon에서는 mac_64를 mac_arm64로 바꾸세요.
 
    ```sh
    cd work/build_tools
@@ -52,8 +52,8 @@ python3 bootstrap.py
    cd ../..
    ```
 
-2. 변환기와 편집기 리소스가 있는 완전한 앱 번들을 준비합니다. Xcode 셸은 Apple Silicon에서 ./build_mac_arm.sh, Intel에서 ./build_mac_x64.sh로 빌드합니다.
-3. Pillow를 설치한 Python 환경에서 ./stage_mac.sh arm64 "/path/to/ONLYOFFICE.app"을 실행합니다. Intel은 x86_64를 사용합니다. 이 단계는 기존 번들의 복사본에 셸, 변환기, SDK, 브랜드, 법적 고지와 클라우드 서비스를 반영합니다. Node.js는 SHASUMS256.txt로 확인합니다. 결과는 서명되지 않은 개발용 번들입니다.
+2. Pillow를 설치한 뒤 저장소 루트에서 Apple Silicon은 `./build_mac_arm.sh && ./stage_mac.sh arm64`, Intel은 `./build_mac_x64.sh && ./stage_mac.sh x86_64`를 실행합니다.
+3. 기본값은 방금 빌드한 Xcode 앱입니다. 기존 번들을 사용하려는 경우에만 두 번째 인수로 경로를 지정합니다. 스크립트는 Node.js의 SHA-256을 확인하고 개발용 앱을 로컬 서명한 뒤 서명을 검사합니다. 이 서명은 Apple 배포 서명이나 공증을 대신하지 않습니다.
 4. AI 공급자는 선택 사항입니다. QUETTA_AI_BASE에 직접 관리하는 HTTPS 주소를 지정한 경우에만 설정합니다. 키는 소스에 넣지 마세요.
 
 ## Windows x64 커뮤니티판
@@ -62,11 +62,12 @@ python3 bootstrap.py
 
 ```powershell
 python bootstrap.py --platform win
-Copy-Item LICENSE,NOTICE.md,HWP-HELP.txt windows
+New-Item -ItemType Directory -Force work/_cloud/pkg | Out-Null
+Invoke-WebRequest -Uri https://nodejs.org/dist/v26.14.0/win-x64/node.exe -OutFile work/_cloud/pkg/node.exe
 ```
 
 1. work/build_tools에서 VS 2019 Build Tools, Qt 5.15.2 MSVC 64비트, Python 3을 사용해 desktop 모듈을 구성합니다. `python configure.py --module desktop --platform win_64 --update 0 --qt-dir "$env:QT_DIR"` 이후 `python make.py`를 실행합니다.
-2. 완성된 work/build_tools/out/win_64/onlyoffice/desktopeditors 폴더와 클라우드 서비스 파일을 준비합니다. work/_cloud/pkg에 Windows x64용 Node.js 실행 파일(node.exe)과 mcp-bridge/server 폴더를 복사합니다. 배포하는 종속 항목의 라이선스도 포함하세요.
+2. work/build_tools/out/win_64/onlyoffice/desktopeditors에 결과물이 있는지 확인합니다. 다음 단계에서 Node.js의 SHA-256을 검증하고 이 저장소의 클라우드 서버, MinIO와 SharePoint 공급자, 라이선스 파일을 함께 복사합니다.
 3. 루트에서 `python windows/prepare.py work`를 실행하고 Inno Setup 6의 `ISCC.exe windows/community.iss`로 패키징합니다. windows/out에 사용자 계정용 설치본이 생성됩니다. 기존 stage와 cloud 폴더가 있으면 중단하므로 별도 작업 폴더를 사용하세요.
 
 Windows 패치는 9.6.6 빌드 작업 폴더에서 추출한 변경을 바탕으로 만들었습니다. 자동 생성 파일과 사내 업데이트 설정을 제외했고 원본 저작권 표기를 보존했습니다. 사전 빌드된 편집기, 서명용 인증서, 운영 서비스의 키는 저장소에 없습니다.
