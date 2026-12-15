@@ -46,6 +46,10 @@ python3 bootstrap.py
 1. [ONLYOFFICE build_tools](https://github.com/ONLYOFFICE/build_tools) 절차에 맞춰 Xcode, Qt (Intel 5.15.2, Apple Silicon 5.15.19)와 빌드 도구를 준비합니다. work/build_tools에서 desktop 모듈을 구성합니다. 패치가 유지되도록 업데이트를 끕니다. Intel은 아래 명령을 사용합니다. Apple Silicon에서는 mac_64를 mac_arm64로 바꾸세요.
 
    ```sh
+   # x265 구성 시 CMake 4.4.0에서 CMP0025와 CMP0054 오류가 발생합니다.
+   python3 -m venv work/cmake-env
+   work/cmake-env/bin/python -m pip install cmake==3.31.6
+   export PATH="$PWD/work/cmake-env/bin:$PATH"
    cd work/build_tools
    python3 configure.py --module desktop --platform mac_64 --update 0 --qt-dir "$QT_DIR"
    python3 make.py
