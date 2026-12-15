@@ -23,13 +23,18 @@ dest = res / "license"
 dest.mkdir(exist_ok=True)
 for name, content in [("LICENSE", license_text), ("NOTICE.md", notice), ("HWP-HELP.txt", help_text)]:
     (dest / name).write_text(content, encoding="utf-8")
-block = f'''{marker}<details style="position:fixed;right:8px;bottom:6px;z-index:9999;
-background:white;color:#172033;font:13px/1.5 sans-serif;padding:6px 10px;
-max-height:70vh;max-width:80vw;overflow:auto;border:1px solid #bbb">
-<summary style="cursor:pointer">HWP 도움말 · ONLYOFFICE 기반 수정판 · 라이선스 / Legal notices</summary>
-<pre style="white-space:pre-wrap;overflow-wrap:anywhere">{escape(help_text)}</pre>
-<pre style="white-space:pre-wrap;overflow-wrap:anywhere">{escape(notice)}
-{escape(license_text)}</pre></details>{marker}'''
+# Insert a normal sidebar row so the control never covers a document or date.
+button = (root / 'brand/legal-button.html').read_text(encoding='utf-8').strip()
+anchor = '<li class="menu-item devider"></li>'
+if text.count(anchor) != 1:
+    sys.exit('Missing or ambiguous sidebar anchor')
+if button not in text:
+    text = text.replace(anchor, anchor + button)
+if text.count('id="qo-help-button"') != 1:
+    sys.exit('Duplicate help button')
+panel = (root / 'brand/legal-panel.html').read_text(encoding='utf-8')
+block = marker + panel.replace('@HELP@', escape(help_text)).replace(
+    '@NOTICE@', escape(notice)).replace('@LICENSE@', escape(license_text)) + marker
 pos = text.rindex("</body>")
 page.write_text(text[:pos] + block + text[pos:], encoding="utf-8")
 

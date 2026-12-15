@@ -72,7 +72,7 @@ ditto "$MB/server" "$C/server"; find "$C" -name .DS_Store -delete
 
 
 PL="$APP/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 9.6.8-community" "$PL"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 9.6.9-community" "$PL"
 /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion 12.0" "$PL"
 for key in SUEnableAutomaticChecks SUAllowsAutomaticUpdates; do
   plutil -replace "$key" -bool false "$PL"

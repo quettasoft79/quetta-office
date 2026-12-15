@@ -11,7 +11,13 @@ trap 'rm -rf "$WORK"' EXIT
 
 python3 "$HERE/make_brand_images.py" "$WORK/img"
 cp -R "$XC_SRC" "$WORK/Images.xcassets"
-# Keep the upstream tab logos in their original locations.
+# Identify the fork in the tab and retain the original artwork in legal notices.
+T="$WORK/Images.xcassets/Tabs"
+cp "$WORK/img/logo.png" "$WORK/img/logo_2x.png" "$T/logo-tab-dark.imageset/"
+cp "$WORK/img/logo_white.png" "$WORK/img/logo_white_2x.png" "$T/logo-tab-light.imageset/"
+mkdir -p "$RES/license"
+cp "$XC_SRC/Tabs/logo-tab-dark.imageset/logo_2x.png" "$RES/license/onlyoffice.png"
+cp "$XC_SRC/Tabs/logo-tab-light.imageset/logo_white_2x.png" "$RES/license/onlyoffice-white.png"
 I="$WORK/img/AppIcon.iconset"; AI="$WORK/Images.xcassets/AppIcon.appiconset"
 cp "$I/icon_16x16.png" "$AI/16x16.png";        cp "$I/icon_16x16@2x.png" "$AI/32x32.png"
 cp "$I/icon_32x32.png" "$AI/32x32-1.png";      cp "$I/icon_32x32@2x.png" "$AI/64x64.png"

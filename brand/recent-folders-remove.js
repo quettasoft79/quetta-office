@@ -33,7 +33,13 @@
 
 	var original = utils.fn.parseRecent;
 	utils.fn.parseRecent = function (arr, out) {
-		var result = original.apply(this, arguments);
+		// Hide temporary MCP test workspaces in both views without deleting history.
+		if (Array.isArray(arr)) {
+			arr = arr.filter(function (entry) {
+				return !entry || !/(?:^|[\\/])(?:\.tmp|tmp|Temp)[\\/]qo-mcp-(?:aichat|e2e)-[^\\/]+[\\/]/.test(entry.path || '');
+			});
+		}
+		var result = original.call(this, arr, out);
 		if (out !== 'folders' || !Array.isArray(result)) return result;
 		var hidden = load(), changed = false, latest = {};
 		(arr || []).forEach(function (f) {

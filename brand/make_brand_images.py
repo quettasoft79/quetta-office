@@ -21,11 +21,13 @@ def tab_logo(scale, text_rgb):
     q = q_at(14 * scale)
     img.alpha_composite(q, (0, (h - q.height) // 2))
     font = ImageFont.truetype(FONT, 10 * scale)
+    while font.getlength("QUETTA OFFICE") > w - q.width - 4 * scale:
+        font = ImageFont.truetype(FONT, font.size - 1)
     d = ImageDraw.Draw(img)
     x = q.width + 3 * scale
-    box = d.textbbox((0, 0), "Quetta Office", font=font)
+    box = d.textbbox((0, 0), "QUETTA OFFICE", font=font)
     y = (h - (box[3] - box[1])) // 2 - box[1]
-    d.text((x, y), "Quetta Office", font=font, fill=text_rgb + (255,))
+    d.text((x, y), "QUETTA OFFICE", font=font, fill=text_rgb + (255,))
     return img
 
 

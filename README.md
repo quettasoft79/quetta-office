@@ -6,6 +6,8 @@ Mac에서 HWP와 HWPX 문서를 열고 편집해 같은 형식으로 저장하�
 
 [macOS 설치 파일](https://quetta-soft.com/office/#install)을 받을 수 있습니다. 설치 전 [설치 파일의 SHA-256](INSTALLER-SHA256.txt)과 내려받은 파일의 해시를 비교할 수 있습니다. macOS에서는 `shasum -a 256 파일명`, Windows PowerShell에서는 `Get-FileHash -Algorithm SHA256 파일명`을 사용합니다.
 
+**Mac 9.6.9**의 시작 탭에는 QUETTA OFFICE가 표시됩니다. 왼쪽 **도움말 및 라이선스**에서 HWP 도움말과 저작권 고지를 확인할 수 있습니다. 내부 테스트용 임시 문서와 폴더는 최근 목록에서 숨깁니다.
+
 **Mac 9.6.8**은 HWP·HWPX의 연속된 표 사이에 자동으로 생기던 빈 줄을 줄이고 PDF를 빠르게 스크롤할 때 지나가는 페이지의 렌더링을 미룹니다. macOS 종료 처리도 보완했습니다. Intel 9.6.7 r1 사용자는 외부 오류 보고 스크립트를 제거한 최신 버전으로 업데이트하세요. [검증 범위와 알려진 제한](BUILD-VERIFICATION.md)을 확인하세요.
 
 ## 주요 기능
