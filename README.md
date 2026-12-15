@@ -2,7 +2,9 @@
 
 Mac에서 HWP와 HWPX 문서를 열고 편집해 같은 형식으로 저장하는 ONLYOFFICE Desktop Editors 기반의 독립 수정판입니다. [제품 소개](https://quetta-soft.com/office/) · [원본 및 변경 고지](NOTICE.md) · [라이선스](LICENSE)
 
-[Windows x64 커뮤니티판과 macOS 설치 파일](https://quetta-soft.com/office/#install)을 받을 수 있습니다. Windows 커뮤니티판은 미서명 사용자 설치본이며 시스템 인증서나 자동 업데이트 서비스를 설치하지 않습니다. 설치 전 [설치 파일의 SHA-256](INSTALLER-SHA256.txt)과 내려받은 파일의 해시를 비교할 수 있습니다. macOS에서는 `shasum -a 256 파일명`, Windows PowerShell에서는 `Get-FileHash -Algorithm SHA256 파일명`을 사용합니다.
+**Windows 설치 파일 배포를 일시 중지했습니다.** 기존 사용자는 [Qt 고지, 라이선스와 소스 안내](third-party/qt-5.15.2/README.md)를 확인해 주세요. 공개 소스와 이전 설치본의 해시는 계속 제공합니다.
+
+[macOS 설치 파일](https://quetta-soft.com/office/#install)을 받을 수 있습니다. Windows 커뮤니티판은 미서명 사용자 설치본이며 시스템 인증서나 자동 업데이트 서비스를 설치하지 않습니다. 설치 전 [설치 파일의 SHA-256](INSTALLER-SHA256.txt)과 내려받은 파일의 해시를 비교할 수 있습니다. macOS에서는 `shasum -a 256 파일명`, Windows PowerShell에서는 `Get-FileHash -Algorithm SHA256 파일명`을 사용합니다.
 
 **Mac Intel 9.6.7 r1 사용자는 r2로 업데이트하세요.** r2에서 기존 편집기 오류 보고 스크립트를 제거했습니다. 앱에 표시되는 버전 번호는 그대로이므로 설치 파일 이름 끝의 `-r2`를 확인하세요. [운영체제별 검증 결과와 공개 소스의 차이](BUILD-VERIFICATION.md)를 확인하세요.
 
@@ -80,7 +82,7 @@ Windows 패치는 9.6.6 빌드 작업 폴더에서 추출한 변경을 바탕으
 
 ## Microsoft Store용 Windows 패키지
 
-현재 웹사이트의 EXE는 미서명 커뮤니티판입니다. 아래 명령은 Store 심사에 제출할 미서명 MSIX를 생성합니다. Store 게시나 서명은 별도 단계입니다.
+기존 Windows EXE는 미서명 커뮤니티판입니다. 아래 명령은 Store 심사에 제출할 미서명 MSIX를 생성합니다. Store 게시나 서명은 별도 단계입니다.
 
 1. Windows x64 환경에서 위의 `python windows/prepare.py work`까지 실행합니다. Pillow와 Windows SDK가 필요합니다.
 2. [Microsoft Store 개발자 포털](https://storedeveloper.microsoft.com/)에서 게시자 등록과 이름 예약을 완료합니다. Partner Center의 제품 ID 화면에서 패키지 이름, 게시자 문자열과 게시자 표시 이름을 확인합니다.
