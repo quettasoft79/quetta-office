@@ -7,6 +7,7 @@ Quetta Office is an independent modification of ONLYOFFICE Desktop Editors devel
 Copyright (C) 2009–2026 Ascensio System SIA and contributors.
 Changes by Quetta Soft through 2026-12-15 include HWP/HWPX editing and export,
 localization, branding, cloud storage integration and legal notices.
+Mac 9.6.8 also changes inline table spacing, PDF scrolling and the macOS quit path.
 
 You may redistribute and modify the covered code under GNU AGPL version 3 with the
 additional terms in LICENSE. The software comes WITHOUT ANY WARRANTY, including

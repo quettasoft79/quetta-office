@@ -1,20 +1,17 @@
 #!/bin/bash
-# Quetta Office branding for a staged macOS app: tab logo + app icon (Assets.car / AppIcon.icns),
+# Quetta Office branding for a staged macOS app: app icon (Assets.car / AppIcon.icns),
 # localized strings and start page. Re-signing is the caller's job.
 set -euo pipefail
 APP="$1"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-XC_SRC="$HERE/../work/desktop-apps/macos/ONLYOFFICE/Images.xcassets"
+XC_SRC="${QUETTA_WORK:-$HERE/../work}/desktop-apps/macos/ONLYOFFICE/Images.xcassets"
 RES="$APP/Contents/Resources"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 python3 "$HERE/make_brand_images.py" "$WORK/img"
 cp -R "$XC_SRC" "$WORK/Images.xcassets"
-T="$WORK/Images.xcassets/Tabs"
-cp "$WORK/img/logo.png" "$WORK/img/logo_2x.png" "$T/logo-tab-dark.imageset/"
-cp "$WORK/img/logo_white.png" "$T/logo-tab-light.imageset/logo_white.png"
-cp "$WORK/img/logo_white_2x.png" "$T/logo-tab-light.imageset/logo_white_2x.png"
+# Keep the upstream tab logos in their original locations.
 I="$WORK/img/AppIcon.iconset"; AI="$WORK/Images.xcassets/AppIcon.appiconset"
 cp "$I/icon_16x16.png" "$AI/16x16.png";        cp "$I/icon_16x16@2x.png" "$AI/32x32.png"
 cp "$I/icon_32x32.png" "$AI/32x32-1.png";      cp "$I/icon_32x32@2x.png" "$AI/64x64.png"
@@ -32,6 +29,7 @@ if ! diff <(names "$RES/Assets.car") <(names "$WORK/car/Assets.car"); then
 fi
 cp "$WORK/car/Assets.car" "$RES/Assets.car"
 iconutil -c icns -o "$RES/AppIcon.icns" "$I"
+if [[ "${QUETTA_ASSETS_ONLY:-0}" == 1 ]]; then exit 0; fi
 python3 "$HERE/rename_strings.py" "$RES"
 python3 "$HERE/patch_recent_folders.py" "$RES"
 echo "brand applied to $APP"

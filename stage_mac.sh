@@ -54,6 +54,7 @@ SDK="$ROOT/sdkjs/deploy/sdkjs"
 for e in word cell slide visio; do
   cp "$SDK/$e/sdk-all.js" "$APP/Contents/Resources/editors/sdkjs/$e/sdk-all.js"
 done
+python3 "$HERE/releases/pdf_scroll.py" "$APP/Contents/Resources/editors/sdkjs/word/sdk-all.js"
 
 L="$APP/Contents/Resources/ko-KR.lproj/Localizable.strings"
 plutil -replace "Hangul Document (HWP)" -string "한글 문서 (HWP)" "$L"
@@ -71,7 +72,7 @@ ditto "$MB/server" "$C/server"; find "$C" -name .DS_Store -delete
 
 
 PL="$APP/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 9.6.7-community" "$PL"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 9.6.8-community" "$PL"
 /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion 12.0" "$PL"
 for key in SUEnableAutomaticChecks SUAllowsAutomaticUpdates; do
   plutil -replace "$key" -bool false "$PL"

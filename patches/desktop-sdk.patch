@@ -31,3 +31,24 @@ index 2a981e22..5154384b 100644
  			}
  
  			arFormats.push_back(AVS_OFFICESTUDIO_FILE_DOCUMENT_ODT);
+diff --git a/ChromiumBasedEditors/lib/src/applicationmanager.cpp b/ChromiumBasedEditors/lib/src/applicationmanager.cpp
+index 9625ef4..1ccac98 100644
+--- a/ChromiumBasedEditors/lib/src/applicationmanager.cpp
++++ b/ChromiumBasedEditors/lib/src/applicationmanager.cpp
+@@ -792,6 +792,16 @@ void CAscApplicationManager::DestroyCefView(int nId, bool bIsSafe)
+ 	if (-1 == nId)
+ 	{
+ 		m_pInternal->m_bIsExitMessageLoop = true;
++#ifdef _MAC
++		// A quit request may arrive after the final browser has already closed.
++		// A cleared map alone is insufficient: CEF callbacks may still be pending.
++		if (m_pInternal->m_mapViews.empty() && m_pInternal->m_nWindowCounter == 0 &&
++			m_pInternal->m_pApplication)
++		{
++			m_pInternal->m_pApplication->ExitMessageLoop();
++			return;
++		}
++#endif
+ 		for (std::map<int, CCefView*>::iterator i = m_pInternal->m_mapViews.begin(); i != m_pInternal->m_mapViews.end(); i++)
+ 		{
+ 			CCefView* pView = i->second;
