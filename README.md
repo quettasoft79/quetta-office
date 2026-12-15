@@ -78,6 +78,20 @@ Invoke-WebRequest -Uri https://nodejs.org/dist/v26.14.0/win-x64/node.exe -OutFil
 
 Windows 패치는 9.6.6 빌드 작업 폴더에서 추출한 변경을 바탕으로 만들었습니다. 자동 생성 파일과 사내 업데이트 설정을 제외했고 원본 저작권 표기를 보존했습니다. 사전 빌드된 편집기, 서명용 인증서, 운영 서비스의 키는 저장소에 없습니다.
 
+## Microsoft Store용 Windows 패키지
+
+현재 웹사이트의 EXE는 미서명 커뮤니티판입니다. 아래 명령은 Store 심사에 제출할 미서명 MSIX를 생성합니다. Store 게시나 서명은 별도 단계입니다.
+
+1. Windows x64 환경에서 위의 `python windows/prepare.py work`까지 실행합니다. Pillow와 Windows SDK가 필요합니다.
+2. [Microsoft Store 개발자 포털](https://storedeveloper.microsoft.com/)에서 게시자 등록과 이름 예약을 완료합니다. Partner Center의 제품 ID 화면에서 패키지 이름, 게시자 문자열과 게시자 표시 이름을 확인합니다.
+3. Windows SDK의 x64 MakeAppx.exe가 PATH에 있는 PowerShell에서 아래 변수를 실제 제품 정보로 설정한 뒤 실행합니다. 게시자 문자열은 `CN=`을 포함한 전체 값입니다.
+
+```powershell
+python windows/store_package.py --identity "$PackageName" --publisher "$Publisher" --publisher-name "$PublisherDisplayName" --display-name "$ReservedAppName"
+```
+
+생성한 `windows/out/QuettaOffice-9.6.6.0-x64.msix`는 Store 제출용입니다. 업데이트할 때는 매니페스트 버전을 높이세요. 데스크톱 편집기를 실행하기 위해 runFullTrust를 선언합니다. Store의 패키지 배포 환경에서는 앱 설치 위치에 쓸 수 없으므로 심사 전에 문서 열기·저장, 설정 유지, 클라우드 연동 및 제거를 별도로 테스트하세요.
+
 ## 브리지 테스트
 
 Node.js 26에서 아래 명령으로 외부 클라우드 계정 없이 실행할 수 있습니다.
