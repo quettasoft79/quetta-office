@@ -1,8 +1,8 @@
 # Quetta Office
 
-Mac에서 HWP와 HWPX 문서를 열고 편집해 같은 형식으로 저장하는 ONLYOFFICE Desktop Editors 기반의 독립 수정판입니다. [제품 소개](https://quetta-soft.com/office/) · [원본 및 변경 고지](NOTICE.md) · [라이선스](LICENSE)
+Windows와 Mac에서 HWP와 HWPX 문서를 열고 편집하는 ONLYOFFICE Desktop Editors 기반의 독립 수정판입니다. [제품 소개](https://quetta-soft.com/office/) · [원본 및 변경 고지](NOTICE.md) · [라이선스](LICENSE)
 
-**Windows 설치 파일 배포를 일시 중지했습니다.** 기존 사용자는 [Qt 고지, 라이선스와 소스 안내](third-party/qt-5.15.2/README.md)를 확인해 주세요. 공개 소스와 이전 설치본의 해시는 계속 제공합니다.
+**[Windows x64용 Microsoft Store에서 설치](https://apps.microsoft.com/detail/9N32M28SNL2T)** · Windows 10 빌드 19041 이상 또는 Windows 11에서 사용할 수 있습니다. 기존 EXE판은 별도 설치본입니다. 이전 버전 사용자는 [Qt 고지, 라이선스와 소스 안내](third-party/qt-5.15.2/README.md)를 확인해 주세요. 공개 소스와 이전 설치본의 해시는 계속 제공합니다.
 
 [macOS 설치 파일](https://quetta-soft.com/office/#install)을 받을 수 있습니다. 설치 전 [설치 파일의 SHA-256](INSTALLER-SHA256.txt)과 내려받은 파일의 해시를 비교할 수 있습니다. macOS에서는 `shasum -a 256 파일명`, Windows PowerShell에서는 `Get-FileHash -Algorithm SHA256 파일명`을 사용합니다.
 
@@ -84,9 +84,11 @@ Invoke-WebRequest -Uri https://nodejs.org/dist/v26.14.0/win-x64/node.exe -OutFil
 
 Windows 패치는 9.6.6 빌드 작업 폴더에서 추출한 변경을 바탕으로 만들었습니다. 자동 생성 파일과 사내 업데이트 설정을 제외했고 원본 저작권 표기를 보존했습니다. 사전 빌드된 편집기, 서명용 인증서, 운영 서비스의 키는 저장소에 없습니다.
 
-## Windows x64 네이티브 호스트 9.6.10.0
+## Windows x64 네이티브 호스트
 
-Microsoft Store에 이름을 예약한 개발판입니다. 아직 설치할 수 없습니다. 기존 EXE판의 자동 업데이트나 설정 이전은 지원하지 않습니다. 문서 편집기를 Win32 창에서 실행하며 기존 커뮤니티판과 기능 범위가 다릅니다.
+Store판은 Qt를 사용하지 않습니다. 업데이트는 Microsoft Store에서 받습니다. 기존 EXE판의 자동 업데이트나 설정 이전은 지원하지 않습니다. 문서 편집기를 Win32 창에서 실행하며 기존 커뮤니티판과 기능 범위가 다릅니다.
+
+앱을 제거하려면 문서를 저장하고 앱을 닫은 뒤 Windows 설정의 앱 목록에서 QUETTA OFFICE를 선택하세요. 기존 EXE판과 Store판을 함께 설치했다면 각각 별도로 관리됩니다. Store판은 PowerShell에서 `Get-AppxPackage -Name QUETTASOFT.QUETTAOFFICE`로 현재 계정의 등록 상태를 확인할 수 있습니다.
 
 1. 위 Windows 빌드에서 `python windows/prepare.py work`까지 진행합니다. Visual Studio 2022 Community C++ 도구와 Windows SDK, Python의 Pillow, pefile, python-docx가 필요합니다.
 2. 저장소 루트에서 `git -C work/core apply ../../windows-native/hwp-inline.patch`와 `git -C work/core apply --ignore-space-change ../../windows-native/hwpx-pagination.patch`를 순서대로 실행한 뒤 Windows x64용 HWPFile.dll을 다시 빌드합니다. 같은 변경을 이미 포함한 경우 중복 적용하지 않습니다.

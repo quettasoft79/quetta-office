@@ -21,7 +21,7 @@ namespace fs = std::filesystem;
 using namespace NSEditorApi;
 using std::wstring;
 constexpr UINT eventMsg = WM_APP+1, loadedMsg = WM_APP+2;
-enum Commands { Open=100, Word, Sheet, Slides, Save, Close, License, Notice, Help, StoreUpdates };
+enum Commands { Open=100, Word, Sheet, Slides, Save, Close, License, Notice, Help, StoreUpdates, ManageInstall };
 static bool packaged() {
     UINT32 length = 0;
     return GetCurrentPackageFullName(&length, nullptr) == ERROR_INSUFFICIENT_BUFFER;
@@ -39,6 +39,22 @@ struct Editor : CCefViewWidgetImpl {
     fs::path path;
     bool loaded=false;
     void OnLoaded() override { PostMessageW(frame,loadedMsg,0,0); }
+    // The SDK calls this on the CEF UI thread before updating zoom and layout.
+    // cef_width/height alone only size the browser at creation.
+    void UpdateSize() override {
+        RECT client{};
+        if (!frame || IsIconic(frame) || !GetClientRect(frame, &client) ||
+            client.right <= 0 || client.bottom <= 0) return;
+        HWND browser = FindWindowExW(frame, nullptr, L"CefBrowserWindow", nullptr);
+        if (!browser) return;
+        RECT bounds{};
+        if (GetWindowRect(browser, &bounds)) {
+            MapWindowPoints(nullptr, frame, reinterpret_cast<POINT*>(&bounds), 2);
+            if (EqualRect(&client, &bounds)) return;
+        }
+        SetWindowPos(browser, nullptr, 0, 0, client.right, client.bottom,
+                     SWP_NOACTIVATE | SWP_NOZORDER);
+    }
     void size() {
         RECT r{};
         GetClientRect(frame,&r);
@@ -249,6 +265,13 @@ static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM wp, LPARAM lp){
     case loadedMsg: ed->loaded=true; mark("loaded"); ed->size(); return 0;
     case WM_MOVE: if(ed->view) ed->view->moveEvent();return 0;
     case WM_SIZE: if(wp!=SIZE_MINIMIZED) ed->size(); return 0;
+    case WM_DPICHANGED: {
+        const auto* r = reinterpret_cast<const RECT*>(lp);
+        SetWindowPos(h, nullptr, r->left, r->top, r->right-r->left, r->bottom-r->top,
+                     SWP_NOACTIVATE | SWP_NOZORDER);
+        ed->size();
+        return 0;
+    }
     case WM_DROPFILES:{
         auto dropped=reinterpret_cast<HDROP>(wp);
         wchar_t file[32768];
@@ -269,9 +292,24 @@ static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM wp, LPARAM lp){
                 MessageBoxW(h, L"Microsoft Store를 열 수 없습니다. Store 앱에서 다운로드 및 업데이트를 확인하세요.",
                             L"Quetta Office", MB_OK | MB_ICONWARNING);
             break;
-        case Help: case License: case Notice:{
-            auto p=root/(LOWORD(wp)==Help?L"HWP-HELP.txt":LOWORD(wp)==Notice?L"NOTICE.txt":L"LICENSE.txt");
-            ShellExecuteW(h,L"open",p.c_str(),nullptr,nullptr,SW_SHOW);
+        case ManageInstall:
+            if (packaged() && reinterpret_cast<INT_PTR>(ShellExecuteW(h, L"open",
+                    L"ms-settings:appsfeatures", nullptr, nullptr, SW_SHOW)) <= 32)
+                MessageBoxW(h, L"Windows 설정에서 앱 목록을 열고 QUETTA OFFICE를 선택하세요.",
+                            L"Quetta Office", MB_OK | MB_ICONINFORMATION);
+            break;
+        case Help:
+            MessageBoxW(h,
+                L"파일 → 열기에서 HWP 또는 HWPX 문서를 선택하세요.\n"
+                L"원본을 보존하려면 사본에서 작업하고 저장 후 표와 쪽 나눔을 확인하세요.\n\n"
+                L"본 제품은 한컴의 HWP 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.",
+                L"Quetta Office · HWP 도움말", MB_OK | MB_ICONINFORMATION);
+            break;
+        case License: case Notice:{
+            auto p=root/(LOWORD(wp)==Notice?L"NOTICE.txt":L"LICENSE.txt");
+            if (reinterpret_cast<INT_PTR>(ShellExecuteW(h,L"open",p.c_str(),nullptr,nullptr,SW_SHOW)) <= 32)
+                MessageBoxW(h,L"라이선스 및 공개 소스\nhttps://github.com/quettasoft79/quetta-office",
+                            L"Quetta Office", MB_OK | MB_ICONINFORMATION);
             break;
         }}
         return 0;
@@ -319,7 +357,10 @@ static void create(HWND parent,int cmd, fs::path file){
     AppendMenuW(menu,MF_STRING,Sheet,L"새 스프레드시트");
     AppendMenuW(menu,MF_STRING,Slides,L"새 프레젠테이션");
     AppendMenuW(menu,MF_STRING,Save,L"저장\tCtrl+S");
-    if (packaged()) AppendMenuW(menu,MF_STRING,StoreUpdates,L"Microsoft Store 업데이트 열기…");
+    if (packaged()) {
+        AppendMenuW(menu,MF_STRING,StoreUpdates,L"Microsoft Store 업데이트 열기…");
+        AppendMenuW(menu,MF_STRING,ManageInstall,L"설치 관리 및 제거 설정 열기…");
+    }
     AppendMenuW(menu,MF_STRING,Close,L"닫기");
     AppendMenuW(bar,MF_POPUP,reinterpret_cast<UINT_PTR>(menu),L"파일(&F)");
     AppendMenuW(bar,MF_STRING,Help,L"HWP 도움말");

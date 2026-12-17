@@ -33,7 +33,7 @@ def main():
     for directory in [target,target / 'converter']:
         shutil.copyfile(dll, directory / dll.name)
     shutil.copyfile(source / 'package.config', target / 'converter/package.config')
-    scroll_patch = Path(__file__).resolve().parents[1] / 'release/pdf_scroll.py'
+    scroll_patch = Path(__file__).resolve().parents[1] / 'releases/pdf_scroll.py'
     subprocess.run([sys.executable, str(scroll_patch), str(target / 'editors/sdkjs/word/sdk-all.js')], check=True)
     subprocess.run(['cmd','/c',str(Path(__file__).with_name('build.cmd').resolve()),str(build),str(target)],check=True)
     audit(target)

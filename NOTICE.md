@@ -12,7 +12,10 @@ Mac 9.6.9 identifies the fork in the tab, puts legal notices in the sidebar and
 hides temporary MCP test documents from the start page.
 
 Version 9.6.10 uses HWPX line metrics for pagination, inline pictures and table cells.
-The Windows preview uses a Win32 host and a Microsoft Store update link.
+The Windows edition uses a Win32 host and a Microsoft Store update link.
+Windows 9.6.11.0 (2026-12-17) by Quetta Soft fixes editor sizing after resizing
+or restoring a window, displays the HWP notice in the app and links to Windows
+installed app settings. Store and legacy EXE installations are separate.
 
 You may redistribute and modify the covered code under GNU AGPL version 3 with the
 additional terms in LICENSE. The software comes WITHOUT ANY WARRANTY, including
