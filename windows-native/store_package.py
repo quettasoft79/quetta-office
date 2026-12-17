@@ -24,10 +24,8 @@ audit(base / 'stage')
 if not args.publisher.startswith('CN='):
     parser.error('Copy the full publisher identity from Partner Center.')
 version = '9.6.11.0'
-output = base / 'out' / f'QuettaOffice-{version}-x64.msix'
+output = base / 'out' / 'QuettaOffice-x64.msix'
 output.parent.mkdir(exist_ok=True)
-if output.exists():
-    raise SystemExit('Move the previous MSIX before building.')
 display = quoteattr(args.display_name)
 manifest = f"""<?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
@@ -103,5 +101,5 @@ with TemporaryDirectory(dir=output.parent) as tmp:
     mapping.write_text('[Files]\n' + ''.join(f'"{source}" "{dest}"\n' for dest, source in sorted(files.items())), encoding='utf-8-sig')
     package = work / output.name
     subprocess.run([args.makeappx, 'pack', '/f', str(mapping), '/p', str(package), '/o'], check=True)
-    package.rename(output)
+    package.replace(output)
     print('Unsigned package for Store submission only:', output)
