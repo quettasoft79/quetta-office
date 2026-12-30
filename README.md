@@ -6,6 +6,8 @@ Windows와 Mac에서 HWP와 HWPX 문서를 열고 편집하는 ONLYOFFICE Deskto
 
 [macOS 설치 파일](https://quetta-soft.com/office/#install)을 받을 수 있습니다. 설치 전 [설치 파일의 SHA-256](INSTALLER-SHA256.txt)과 내려받은 파일의 해시를 비교할 수 있습니다. macOS에서는 `shasum -a 256 파일명`, Windows PowerShell에서는 `Get-FileHash -Algorithm SHA256 파일명`을 사용합니다.
 
+**9.6.12**에서 여러 문단이 있는 표 셀을 HWP로 저장했을 때 글자가 겹치는 문제를 수정했습니다. [macOS 및 Windows x64 직접 다운로드](https://github.com/quettasoft79/quetta-office/releases/tag/office-9.6.12)에서 설치 파일과 SHA-256을 받으세요. Windows EXE는 서명되지 않았고 Store판과 별도로 설치됩니다.
+
 **Mac 9.6.10**은 HWPX의 줄 높이와 그림이 차지하는 공간을 반영합니다. 표 뒤에서 쪽을 나눌 때 불필요한 빈 줄이 생기는 문제도 수정했습니다. [테스트 범위](BUILD-VERIFICATION.md)
 
 **Mac 9.6.9**의 시작 탭에는 QUETTA OFFICE가 표시됩니다. 왼쪽 **도움말 및 라이선스**에서 HWP 도움말과 저작권 고지를 확인할 수 있습니다. 내부 테스트용 임시 문서와 폴더는 최근 목록에서 숨깁니다.
@@ -135,3 +137,10 @@ AI 플러그인 테스트는 앱 번들의 사본을 사용합니다. node mcp-b
 ## 오류 제보와 기여
 
 [오류 제보](https://github.com/quettasoft79/quetta-office/issues/new?template=bug.yml) · [포크 및 수정 제안 방법](CONTRIBUTING.md)
+
+## 9.6.12 저장 변환기와 설치 파일 빌드
+
+패치를 적용한 core에서 X2tConverter의 ASCConverters.cpp를 다시 컴파일하고 x2t를 링크합니다. HWP 저장 코드는 이 파일이 포함하는 헤더에 있습니다.
+
+- Mac에서는 해당 아키텍처의 x2t에 `@executable_path` 검색 경로를 추가합니다. `QUETTA_X2T`에 x2t의 절대 경로를 지정하고 `VERSION=9.6.12`, `BUILD=552`, `SIGN_ID`, `QUETTA_WORK`를 설정한 뒤 `releases/package_mac.sh <arm64 또는 x86_64> <서명된 9.6.10 앱 경로> <새 출력 경로>`를 실행합니다.
+- Windows에서 네이티브 호스트의 stage 폴더에 새 converter/x2t.exe를 넣습니다. Store 빌드의 파일 매핑과 동일하게 LICENSE.txt, NOTICE.txt, HWP-HELP.txt를 루트에 두고 패키지 메타데이터와 Store 전용 아이콘은 제외합니다. stage의 상위 폴더에 `windows-native/installer.iss`를 복사하고 Inno Setup 6에서 `ISCC.exe installer.iss`를 실행합니다.

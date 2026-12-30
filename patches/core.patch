@@ -7561,10 +7561,10 @@ index 00000000..d711ce90
 +#endif // HWP_READDOCX_H
 diff --git a/X2tConverter/src/lib/hwp_write.h b/X2tConverter/src/lib/hwp_write.h
 new file mode 100644
-index 00000000..17d5bda1
+index 00000000..e9b84180
 --- /dev/null
 +++ b/X2tConverter/src/lib/hwp_write.h
-@@ -0,0 +1,1699 @@
+@@ -0,0 +1,1706 @@
 +/*
 + * Copyright (C) Ascensio System SIA, 2009-2026
 + *
@@ -8237,7 +8237,7 @@ index 00000000..17d5bda1
 +		                              int nParaShapeId, int nSegWidth,
 +		                              int nLinePitch = 1600, int nCharHeight = 1000,
 +		                              bool bPageBreak = false, bool bLastInList = true,
-+		                              bool bForceText = false)
++		                              bool bForceText = false, bool bReflowCell = false)
 +		{
 +			TUnits arText = oOut.m_arText;
 +			arText.push_back(CTRLCH_PARA_BREAK);   // 한글 stores the break in the text
@@ -8254,6 +8254,11 @@ index 00000000..17d5bda1
 +			const bool bTextless = (1 == arText.size());
 +			const unsigned nCount = (unsigned)arText.size();
 +
++			// A synthetic single line in a multi-paragraph cell makes Hancom
++			// overlap wrapped text with the next paragraph. With no cached
++			// lines it lays out the cell again. Keep control and empty hosts.
++			const bool bWriteLine = !bReflowCell || bTextless || oOut.m_nCtrlMask != 0;
++
 +			{
 +				TBytes d;
 +				PutU32(d, bLastInList ? (0x80000000u | nCount) : nCount);
@@ -8263,7 +8268,7 @@ index 00000000..17d5bda1
 +				PutU8(d, bPageBreak ? 0x04 : 0);              // break kind: 0x04 = new page
 +				PutU16(d, (unsigned)arShapes.size());
 +				PutU16(d, 0);                                 // range-tag count
-+				PutU16(d, 1);                                 // line-align count
++				PutU16(d, bWriteLine ? 1 : 0);                // line-align count
 +				PutU32(d, 0x80000000);                        // paragraph instance id
 +				AppendRecord(s, HWPTAG_PARA_HEADER, nLevel, d);
 +			}
@@ -8282,6 +8287,7 @@ index 00000000..17d5bda1
 +				}
 +				AppendRecord(s, HWPTAG_PARA_CHAR_SHAPE, nLevel + 1, d);
 +			}
++			if (bWriteLine)
 +			{
 +				// One segment covering the whole paragraph. 한글 breaks the lines again
 +				// itself, but the gap after a line it takes from this record and not
@@ -8372,7 +8378,7 @@ index 00000000..17d5bda1
 +		//--------------------------------------------------------------------
 +		static void AppendBlocks(TBytes& s, int nLevel, const std::vector<HwpxWriter::TBlock>& arBlocks,
 +		                         const HwpxWriter::TDoc& oDoc, int nWidth, bool bSectionDef,
-+		                         bool bForceText = false);
++		                         bool bForceText = false, bool bReflowCell = false);
 +
 +		// A header or a footer is a control hanging off the paragraph that carries the
 +		// section definition, with its own list of paragraphs.
@@ -8758,7 +8764,7 @@ index 00000000..17d5bda1
 +		//--------------------------------------------------------------------
 +		static void AppendBlocks(TBytes& s, int nLevel, const std::vector<HwpxWriter::TBlock>& arBlocks,
 +		                         const HwpxWriter::TDoc& oDoc, int nWidth, bool bSectionDef,
-+		                         bool bForceText);
++		                         bool bForceText, bool bReflowCell);
 +
 +		// The objects anchored to a paragraph, emitted after its records in the
 +		// order their control characters appear in the text.
@@ -9033,7 +9039,8 @@ index 00000000..17d5bda1
 +						AppendRecord(s, HWPTAG_LIST_HEADER, nLevel + 2, d);
 +					}
 +
-+					AppendBlocks(s, nLevel + 3, oCell.m_arBlocks, oDoc, oCell.m_nWidth, false);
++					AppendBlocks(s, nLevel + 3, oCell.m_arBlocks, oDoc, oCell.m_nWidth, false, false,
++					             oCell.m_arBlocks.size() > 1);
 +				}
 +			}
 +		}
@@ -9080,7 +9087,7 @@ index 00000000..17d5bda1
 +
 +		static void AppendBlocks(TBytes& s, int nLevel, const std::vector<HwpxWriter::TBlock>& arBlocks,
 +		                         const HwpxWriter::TDoc& oDoc, int nWidth, bool bSectionDef,
-+		                         bool bForceText)
++		                         bool bForceText, bool bReflowCell)
 +		{
 +			bool bFirst = true;
 +
@@ -9145,7 +9152,7 @@ index 00000000..17d5bda1
 +				int nPitch = ParaLinePitch(oDoc, oBlock.m_oPara, nCharH);
 +				AppendParaRecords(s, nLevel, oOut, oBlock.m_oPara.m_nParaPr, nWidth, nPitch, nCharH,
 +				                  oBlock.m_oPara.m_bPageBreak, nBlock + 1 == arBlocks.size(),
-+				                  bForceText);
++				                  bForceText, bReflowCell);
 +
 +				if (bCarriesSectionDef)
 +					AppendSectionDefRecords(s, nLevel + 1, oDoc);

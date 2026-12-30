@@ -23,7 +23,7 @@ base = args.build.resolve()
 audit(base / 'stage')
 if not args.publisher.startswith('CN='):
     parser.error('Copy the full publisher identity from Partner Center.')
-version = '9.6.11.0'
+version = '9.6.12.0'
 output = base / 'out' / 'QuettaOffice-x64.msix'
 output.parent.mkdir(exist_ok=True)
 display = quoteattr(args.display_name)

@@ -23,6 +23,13 @@ target="$t/Resources/converter/HWPFile.framework"
 test "$(lipo -archs "$src")" = "$arch"
 cp "$src" "$target/Versions/A/HWPFile"
 codesign --force --timestamp --options runtime --sign "$SIGN_ID" "$target"
+# Supply a rebuilt converter when the HWP writer changes.
+if [[ -n "${QUETTA_X2T:-}" ]]; then
+  test "$(lipo -archs "$QUETTA_X2T")" = "$arch"
+  converter="$t/Resources/converter/x2t"
+  cp "$QUETTA_X2T" "$converter"
+  codesign --force --timestamp --options runtime --entitlements patches/mac/release.entitlements --sign "$SIGN_ID" "$converter"
+fi
 python3 brand/legal.py "$t/Resources"
 plutil -replace CFBundleShortVersionString -string "$VERSION" "$t/Info.plist"
 plutil -replace CFBundleVersion -string "$BUILD" "$t/Info.plist"
